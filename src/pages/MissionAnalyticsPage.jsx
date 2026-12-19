@@ -1,7 +1,6 @@
 import { Activity, Clock, Droplets, ShieldCheck, Users } from 'lucide-react';
 import { MetricCard } from '../components/common/MetricCard';
 import { Panel } from '../components/common/Panel';
-import { Panel } from '../components/common/Panel';
 import { DemoBanner } from '../components/common/DemoBanner';
 import { SpreadTimelineChart } from '../components/analytics/SpreadTimelineChart';
 import { ResourceAllocationChart } from '../components/analytics/ResourceAllocationChart';
@@ -42,11 +41,11 @@ export function MissionAnalyticsPage() {
 
   const display = isLive
     ? {
-        burnedArea: liveKpis.burned_area_ha,
-        burningArea: liveKpis.burning_area_ha,
-        elapsed: liveKpis.elapsed_minutes,
-        deployed: liveKpis.deployed_units,
-        totalUnits: liveKpis.total_units,
+        burnedArea: analytics?.fire?.burned_area_ha ?? liveKpis.burned_area_ha,
+        burningArea: analytics?.fire?.burning_area_ha ?? liveKpis.burning_area_ha,
+        elapsed: analytics?.elapsed_minutes ?? liveKpis.elapsed_minutes,
+        deployed: analytics?.resources?.deployed_units ?? liveKpis.deployed_units,
+        totalUnits: analytics?.resources?.total_units ?? liveKpis.total_units,
       }
     : {
         burnedArea: statistics?.burned_area_ha ?? analytics.kpis.burned_area_ha,
@@ -73,8 +72,8 @@ export function MissionAnalyticsPage() {
         <MetricCard label="Active Burning Area" value={display.burningArea} unit="ha" meta="Current burning cells; 1 cell = 1 ha" icon={Droplets} tone="warning" />
         <MetricCard label="Elapsed Simulation" value={display.elapsed ?? unavailable} unit={display.elapsed == null ? '' : 'min'} meta="Simulation clock" icon={Clock} tone="neutral" />
         <MetricCard label="Units Deployed" value={display.deployed} unit={display.totalUnits ? `/ ${display.totalUnits}` : ''} meta="Current registered fleet" icon={Users} tone="neutral" />
-        <MetricCard label="Containment Time" value={isLive ? unavailable : analytics.kpis.containment_time_min} unit={isLive ? '' : 'min'} meta={isLive ? 'Not reported by backend' : 'Illustrative demo value'} icon={ShieldCheck} tone="safe" />
-        <MetricCard label="Travel Distance" value={isLive ? unavailable : analytics.kpis.travel_distance_km} unit={isLive ? '' : 'km'} meta={isLive ? 'Cumulative route tracking pending' : 'Illustrative demo value'} icon={Activity} tone="neutral" />
+        <MetricCard label="Containment Time" value={isLive ? (analytics?.fire?.containment_time_minutes ?? unavailable) : analytics.kpis.containment_time_min} unit={isLive && analytics?.fire?.containment_time_minutes == null ? '' : 'min'} meta={isLive ? 'Recorded after observed ignition is contained' : 'Illustrative demo value'} icon={ShieldCheck} tone="safe" />
+        <MetricCard label="Travel Distance" value={isLive ? (analytics?.movement?.cumulative_distance_m == null ? unavailable : (analytics.movement.cumulative_distance_m / 1000).toFixed(2)) : analytics.kpis.travel_distance_km} unit={isLive && analytics?.movement?.cumulative_distance_m == null ? '' : 'km'} meta={isLive ? 'Cumulative actual movement, not planned route estimates' : 'Illustrative demo value'} icon={Activity} tone="neutral" />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -96,8 +95,8 @@ export function MissionAnalyticsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-slate-300">
             <div className="rounded border border-slate-800 p-3">Containment time<br /><span className="text-slate-500">Requires a validated containment criterion.</span></div>
             <div className="rounded border border-slate-800 p-3">Protected area<br /><span className="text-slate-500">Requires protected-zone geometry and fire outcome.</span></div>
-            <div className="rounded border border-slate-800 p-3">Resource consumption<br /><span className="text-slate-500">Requires completed-unit consumption records.</span></div>
-            <div className="rounded border border-slate-800 p-3">Travel distance<br /><span className="text-slate-500">Requires accumulated movement telemetry.</span></div>
+            <div className="rounded border border-slate-800 p-3">Resource consumption<br /><span className="text-slate-500">{analytics?.resources?.consumed_capacity == null ? 'Not measured by backend yet.' : `${analytics.resources.consumed_capacity} ${analytics.resources.capacity_unit || ''} consumed.`}</span></div>
+            <div className="rounded border border-slate-800 p-3">Travel distance<br /><span className="text-slate-500">{analytics?.movement?.cumulative_distance_m == null ? 'Actual movement telemetry pending.' : `${(analytics.movement.cumulative_distance_m / 1000).toFixed(2)} km actual travel.`}</span></div>
           </div>
         </Panel>
       )}
