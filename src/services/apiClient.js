@@ -15,20 +15,19 @@ export const FORCE_DEMO_MODE =
   String(import.meta.env.VITE_FORCE_DEMO_MODE || 'false').toLowerCase() === 'true';
 
 /**
- * Exact Contract v1 endpoint registry.
- * Verified against team/main:backend/app/main.py on 2026-12-19:
- *   - implemented: GET /, GET /api/v1/health
- *   - pending backend implementation: all others below
+ * Endpoint registry aligned with the FastAPI simulation-lifecycle branch.
+ * Simulation lifecycle routes are simulation-ID scoped.
  */
 export const API_ENDPOINTS = Object.freeze({
   HEALTH: '/api/v1/health',
-  ENVIRONMENT: '/api/v1/environment',
-  SIMULATION_START: '/api/v1/simulation/start',
-  SIMULATION_STATE: '/api/v1/simulation/state',
-  SIMULATION_STEP: '/api/v1/simulation/step',
-  SIMULATION_PAUSE: '/api/v1/simulation/pause',
-  SIMULATION_RESUME: '/api/v1/simulation/resume',
-  SIMULATION_RESET: '/api/v1/simulation/reset',
+  SIMULATIONS: '/api/v1/simulations',
+  SIMULATION_UNITS: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/units`,
+  SIMULATION_STATE: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}`,
+  SIMULATION_START: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/start`,
+  SIMULATION_STEP: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/step`,
+  SIMULATION_PAUSE: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/pause`,
+  SIMULATION_RESUME: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/resume`,
+  SIMULATION_RESET: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/reset`,
   PREDICTION: '/api/v1/predictions',
   AGENTS: '/api/v1/agents',
   AGENTS_ALLOCATE: '/api/v1/agents/allocate',
