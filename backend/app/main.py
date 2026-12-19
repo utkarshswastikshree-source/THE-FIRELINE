@@ -1,17 +1,25 @@
 
 from fastapi import FastAPI
 
+from app.api.predictions import router as prediction_router
+from app.api.agents import router as agents_router
+from app.api.simulations import router as simulations_router
+
 app = FastAPI(
-    title="THE FIRELINE",
-    description="Adaptive Wildfire Digital Twin & Autonomous Response Intelligence",
+    title="THE WIND SHIFT",
+    description="Adaptive Wildfire Simulation and Response Intelligence",
     version="1.0.0"
 )
+
+app.include_router(prediction_router)
+app.include_router(agents_router)
+app.include_router(simulations_router)
 
 
 @app.get("/")
 def home():
     return {
-        "project": "THE FIRELINE",
+        "project": "THE WIND SHIFT",
         "message": "Wildfire Intelligence System is running",
         "status": "online"
     }
