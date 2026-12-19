@@ -1,0 +1,93 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "THE FIRELINE Firefighting Agents Schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["units"],
+  "properties": {
+    "units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "unit_id",
+          "unit_type",
+          "position",
+          "status",
+          "capacity",
+          "available_capacity",
+          "assigned_target"
+        ],
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "unit_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["row", "col"],
+            "properties": {
+              "row": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              },
+              "col": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              }
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "deployed",
+              "returning"
+            ]
+          },
+          "capacity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "available_capacity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "assigned_target": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": ["row", "col"],
+                "properties": {
+                  "row": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 63
+                  },
+                  "col": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 63
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,79 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "THE FIRELINE Simulation Schema",
+  "description": "Simulation state and statistics",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "simulation_id",
+    "status",
+    "current_step",
+    "timestep_minutes",
+    "elapsed_minutes",
+    "statistics"
+  ],
+  "properties": {
+    "simulation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "idle",
+        "running",
+        "paused",
+        "completed"
+      ]
+    },
+    "current_step": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "timestep_minutes": {
+      "type": "integer",
+      "const": 10
+    },
+    "elapsed_minutes": {
+      "type": "number",
+      "minimum": 0
+    },
+    "statistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "burning_cells",
+        "burned_cells",
+        "burned_area_m2",
+        "active_fire_zones",
+        "containment_percentage"
+      ],
+      "properties": {
+        "burning_cells": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4096
+        },
+        "burned_cells": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4096
+        },
+        "burned_area_m2": {
+          "type": "number",
+          "minimum": 0
+        },
+        "active_fire_zones": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "containment_percentage": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    }
+  }
+}
