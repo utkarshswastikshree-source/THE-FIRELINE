@@ -3,6 +3,17 @@ import { DEMO_FRAME_COUNT, getDemoSimulationState } from '../demo/demoGridGenera
 import { normalizeStatus } from '../types/schemas';
 
 const GRID_SIZE = 64;
+const ACTIVE_SIMULATION_KEY = 'fireline.activeSimulationId';
+
+function getSavedSimulationId() {
+  try { return globalThis.localStorage?.getItem(ACTIVE_SIMULATION_KEY) || null; }
+  catch { return null; }
+}
+
+function saveSimulationId(id) {
+  try { if (id) globalThis.localStorage?.setItem(ACTIVE_SIMULATION_KEY, id); }
+  catch { /* Storage may be unavailable; the in-memory session still works. */ }
+}
 
 function toBackendWeather(environment = {}) {
   return {
@@ -106,6 +117,7 @@ async function createSimulation() {
       total_steps: DEMO_FRAME_COUNT - 1,
     },
   });
+  if (payload?.simulation_id) saveSimulationId(payload.simulation_id);
   return normalizeBackendState(payload);
 }
 
@@ -122,8 +134,9 @@ export const simulationService = {
   async getState({ useDemo = false, stepIndex = 0, simulationId = null } = {}) {
     if (useDemo) return demoFallback(stepIndex);
     try {
-      if (!simulationId) return await createSimulation();
-      const data = await apiRequest(API_ENDPOINTS.SIMULATION_STATE(simulationId));
+      const activeId = simulationId || getSavedSimulationId();
+      if (!activeId) return await createSimulation();
+      const data = await apiRequest(API_ENDPOINTS.SIMULATION_STATE(activeId));
       return normalizeBackendState(data);
     } catch (err) {
       return demoFallback(stepIndex, err);
@@ -133,7 +146,7 @@ export const simulationService = {
   async start({ useDemo = false, payload = {}, simulationId = null } = {}) {
     if (useDemo) return { ...demoFallback(0), status: 'running' };
     try {
-      let id = simulationId;
+      let id = simulationId || getSavedSimulationId();
       if (!id) {
         const created = await createSimulation();
         id = created.simulation_id;
