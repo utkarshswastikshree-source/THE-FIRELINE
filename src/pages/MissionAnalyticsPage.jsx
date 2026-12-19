@@ -79,7 +79,7 @@ export function MissionAnalyticsPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <SpreadTimelineChart data={timelineData} />
-        <ResourceAllocationChart data={resourceData} />
+        <ResourceAllocationChart data={resourceData} live={isLive} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
