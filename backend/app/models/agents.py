@@ -113,6 +113,8 @@ class AllocationConstraints(BaseModel):
 
 class AllocationRequest(BaseModel):
     simulation_id: str
+    timestep: int = Field(ge=0)
+    grid_version: int = Field(ge=0)
     predictions: List[AllocationPrediction]
     units: List[AllocationUnit]
     resource_demands: List[ResourceDemand]
@@ -187,3 +189,5 @@ class UnitStatusResponse(BaseModel):
     simulation_id: str
     unit: SimulationUnit
     message: str
+    reallocation: Optional[AllocationResponse] = None
+    reallocation_message: Optional[str] = None

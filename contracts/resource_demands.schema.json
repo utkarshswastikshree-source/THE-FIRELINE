@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "THE FIRELINE Resource Demand Snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "simulation_id",
+    "timestep",
+    "grid_version",
+    "version",
+    "resource_demands"
+  ],
+  "properties": {
+    "simulation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestep": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "grid_version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "resource_demands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "row",
+          "col",
+          "required_capacity",
+          "capacity_unit"
+        ],
+        "properties": {
+          "row": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "col": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "required_capacity": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "capacity_unit": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "THE FIRELINE Allocation Request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "simulation_id",
+    "timestep",
+    "grid_version",
+    "predictions",
+    "units",
+    "resource_demands"
+  ],
+  "properties": {
+    "simulation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestep": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "grid_version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "predictions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "row",
+          "col",
+          "risk_score",
+          "risk_category"
+        ],
+        "properties": {
+          "row": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "col": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "risk_score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "risk_category": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          }
+        }
+      }
+    },
+    "units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "unit_id",
+          "unit_type",
+          "position",
+          "status",
+          "speed_mps",
+          "capacity",
+          "available_capacity"
+        ],
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "unit_type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "row",
+              "col"
+            ],
+            "properties": {
+              "row": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              },
+              "col": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              }
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "deployed",
+              "returning",
+              "failed"
+            ]
+          },
+          "speed_mps": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "capacity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "available_capacity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "capacity_unit": {
+            "type": "string",
+            "default": "litres"
+          }
+        }
+      }
+    },
+    "resource_demands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "row",
+          "col",
+          "required_capacity",
+          "capacity_unit"
+        ],
+        "properties": {
+          "row": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "col": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "required_capacity": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "capacity_unit": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "constraints": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "blocked_cells": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "row",
+              "col"
+            ],
+            "properties": {
+              "row": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              },
+              "col": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              }
+            }
+          }
+        },
+        "max_travel_distance_m": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        }
+      }
+    }
+  }
+}
