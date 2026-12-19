@@ -1,6 +1,7 @@
 import { Activity, Clock, Droplets, ShieldCheck, Users } from 'lucide-react';
 import { MetricCard } from '../components/common/MetricCard';
 import { Panel } from '../components/common/Panel';
+import { Panel } from '../components/common/Panel';
 import { DemoBanner } from '../components/common/DemoBanner';
 import { SpreadTimelineChart } from '../components/analytics/SpreadTimelineChart';
 import { ResourceAllocationChart } from '../components/analytics/ResourceAllocationChart';
@@ -20,7 +21,6 @@ export function MissionAnalyticsPage() {
     spreadHistory,
     agents,
     prediction,
-    scenariosSource,
     statistics,
   } = useFireline();
 
@@ -70,7 +70,7 @@ export function MissionAnalyticsPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-3.5">
         <MetricCard label="Burned Area" value={display.burnedArea} unit="ha" meta="Observed burned grid cells" icon={Activity} tone="fire" />
-        <MetricCard label="Active Burning Area" value={display.burningArea} unit="cells / ha" meta="Current burning cells; 1 cell = 1 ha" icon={Droplets} tone="warning" />
+        <MetricCard label="Active Burning Area" value={display.burningArea} unit="ha" meta="Current burning cells; 1 cell = 1 ha" icon={Droplets} tone="warning" />
         <MetricCard label="Elapsed Simulation" value={display.elapsed ?? unavailable} unit={display.elapsed == null ? '' : 'min'} meta="Simulation clock" icon={Clock} tone="neutral" />
         <MetricCard label="Units Deployed" value={display.deployed} unit={display.totalUnits ? `/ ${display.totalUnits}` : ''} meta="Current registered fleet" icon={Users} tone="neutral" />
         <MetricCard label="Containment Time" value={isLive ? unavailable : analytics.kpis.containment_time_min} unit={isLive ? '' : 'min'} meta={isLive ? 'Not reported by backend' : 'Illustrative demo value'} icon={ShieldCheck} tone="safe" />
@@ -83,7 +83,11 @@ export function MissionAnalyticsPage() {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <ContainmentChart data={isLive ? [] : timelineData} />
+        {isLive ? (
+          <Panel title="Containment Trajectory" subtitle="Awaiting a validated containment metric from the backend.">
+            <div className="h-[220px] flex items-center justify-center text-xs text-slate-500">Containment progression is not yet reported by the live simulation API.</div>
+          </Panel>
+        ) : <ContainmentChart data={timelineData} />}
         <RiskDistributionChart data={riskDistribution} />
       </div>
 
