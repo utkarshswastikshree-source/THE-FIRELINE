@@ -194,15 +194,20 @@ export function FirelineProvider({ children }) {
       setIsLoading(true);
       setError(null);
       try {
-        const [stateRes, envRes, agentRes, scenarioRes, predRes, analyticsRes] =
-          await Promise.all([
-            simulationService.getState({ useDemo, stepIndex: 0 }),
-            environmentService.getEnvironment({ useDemo, stepIndex: 0 }),
-            agentService.getAgents({ useDemo, stepIndex: 0 }),
-            scenarioService.compareScenarios({ useDemo }),
-            predictionService.requestPrediction({ useDemo, currentStep: 0 }),
-            resourceService.getMissionAnalytics(),
-          ]);
+        const stateRes = await simulationService.getState({ useDemo, stepIndex: 0 });
+        const [envRes, agentRes, scenarioRes, predRes, analyticsRes] = await Promise.all([
+          environmentService.getEnvironment({ useDemo, stepIndex: 0 }),
+          agentService.getAgents({ useDemo, stepIndex: 0, simulationId: stateRes.simulation_id }),
+          scenarioService.compareScenarios({ useDemo }),
+          predictionService.requestPrediction({
+            useDemo,
+            simulationId: stateRes.simulation_id,
+            currentStep: 0,
+            cells: stateRes.cells,
+            environment: stateRes.environment,
+          }),
+          resourceService.getMissionAnalytics(),
+        ]);
 
         setSpreadHistory([]);
         const initialSim =
@@ -297,12 +302,12 @@ export function FirelineProvider({ children }) {
           if (fresh.dataSource === 'demo') {
             setPrediction(fresh.risk_intelligence);
           } else {
-            const startRes = await simulationService.start({ useDemo: isDemoMode });
+            const startRes = await simulationService.start({ useDemo: isDemoMode, simulationId: fresh.simulation_id });
             applySimulationPayload(startRes);
           }
           return;
         }
-        const res = await simulationService.start({ useDemo: isDemoMode });
+        const res = await simulationService.start({ useDemo: isDemoMode, simulationId: current?.simulation_id });
         if (res.dataSource === 'demo') {
           const enriched = { ...initializeWindShiftMetadata(res), total_steps: 37, status: SIMULATION_STATUS.RUNNING };
           applySimulationPayload(enriched, { forceFullGrid: true });
@@ -473,6 +478,8 @@ export function FirelineProvider({ children }) {
           simulationId: current?.simulation_id,
           currentStep: current?.current_step ?? 0,
           horizonSteps,
+          cells: current?.cells,
+          environment: current?.environment,
         });
         setPrediction(res);
         return res;
