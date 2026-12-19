@@ -1,53 +1,79 @@
 import { API_ENDPOINTS, apiRequest } from './apiClient';
 import { DEMO_RISK_INTELLIGENCE } from '../demo/demoAnalytics';
 
-/**
- * Prediction & Risk Intelligence service — Contract v1.
- * Endpoint: POST /api/v1/predictions
- *
- * RELIABILITY RULE:
- * Never present fabricated AI predictions as actual backend results.
- * When live backend mode is requested and POST /api/v1/predictions fails,
- * return `dataSource: 'unavailable'` with explicit reason rather than fake AI output.
- */
+function toWeatherInput(environment = {}) {
+  return {
+    temperature: Number(environment.temperature_c ?? environment.temperature ?? 30),
+    humidity: Number(environment.humidity_pct ?? environment.humidity ?? 30),
+    wind_speed: Number(environment.wind_speed_kmh ?? environment.wind_speed ?? 0),
+    wind_direction: Number(environment.wind_direction_deg ?? environment.wind_direction ?? 0),
+    precipitation: Number(environment.precipitation_mm ?? environment.precipitation ?? 0),
+  };
+}
+
+function toPredictionCells(grid) {
+  if (!Array.isArray(grid)) return [];
+  const flat = Array.isArray(grid[0]) ? grid.flat() : grid;
+  return flat.map((cell) => ({
+    row: Number(cell.row),
+    col: Number(cell.col),
+    vegetation_density: Number(cell.vegetation_density ?? 0),
+    moisture: Number(cell.moisture ?? 0),
+    fire_intensity: Number(cell.fire_intensity ?? 0),
+  }));
+}
+
 export const predictionService = {
-  async requestPrediction({ useDemo = false, simulationId = null, currentStep = 0, horizonSteps = 2 } = {}) {
-    if (!useDemo) {
-      try {
-        const data = await apiRequest(API_ENDPOINTS.PREDICTION, {
-          method: 'POST',
-          body: {
-            ...(simulationId ? { simulation_id: simulationId } : {}),
-            current_step: currentStep,
-            horizon_steps: horizonSteps,
-          },
-        });
-        return {
-          available: true,
-          ...data,
-          dataSource: 'backend',
-          endpointPending: false,
-        };
-      } catch (err) {
-        return {
-          available: false,
-          predicted_cells: [],
-          horizon_label: `+${horizonSteps * 10} min`,
-          dataSource: 'unavailable',
-          endpointPending: Boolean(err?.isEndpointMissing),
-          reason: err?.isEndpointMissing
-            ? 'POST /api/v1/predictions is not yet implemented on backend.'
-            : err?.message || 'Prediction request failed.',
-        };
-      }
+  async requestPrediction({
+    useDemo = false,
+    simulationId = null,
+    currentStep = 0,
+    horizonSteps = 2,
+    cells = null,
+    environment = null,
+  } = {}) {
+    if (useDemo) {
+      return {
+        available: true,
+        horizon_label: `+${horizonSteps * 10} min`,
+        ...DEMO_RISK_INTELLIGENCE,
+        dataSource: 'demo',
+        endpointPending: false,
+      };
     }
 
-    return {
-      available: true,
-      horizon_label: `+${horizonSteps * 10} min`,
-      ...DEMO_RISK_INTELLIGENCE,
-      dataSource: 'demo',
-      endpointPending: false,
-    };
+    try {
+      if (!simulationId) throw new Error('A simulation ID is required for live risk prediction.');
+      const predictionCells = toPredictionCells(cells);
+      if (predictionCells.length !== 4096) {
+        throw new Error(`Prediction requires exactly 4096 grid cells; received ${predictionCells.length}.`);
+      }
+      const data = await apiRequest(API_ENDPOINTS.PREDICTION, {
+        method: 'POST',
+        body: {
+          simulation_id: simulationId,
+          weather: toWeatherInput(environment),
+          cells: predictionCells,
+        },
+      });
+      return {
+        available: true,
+        ...data,
+        predicted_cells: data.predictions ?? [],
+        horizon_label: `+${horizonSteps * 10} min`,
+        dataSource: 'backend',
+        endpointPending: false,
+      };
+    } catch (err) {
+      return {
+        available: false,
+        predictions: [],
+        predicted_cells: [],
+        horizon_label: `+${horizonSteps * 10} min`,
+        dataSource: 'unavailable',
+        endpointPending: Boolean(err?.isEndpointMissing),
+        reason: err?.message || 'Prediction request failed.',
+      };
+    }
   },
 };
