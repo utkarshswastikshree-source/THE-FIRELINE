@@ -675,6 +675,7 @@ export function FirelineProvider({ children }) {
       scenariosSource,
       scenariosPending,
       analytics,
+      refreshAnalytics,
       spreadHistory,
       isPlaying,
       isLoading,
