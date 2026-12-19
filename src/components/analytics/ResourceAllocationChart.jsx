@@ -26,8 +26,8 @@ function TooltipBox({ active, payload, label }) {
   );
 }
 
-export function ResourceAllocationChart({ data = [] }) {
-  const liveData = data.some((item) => item.total_units !== undefined);
+export function ResourceAllocationChart({ data = [], live = false }) {
+  const liveData = live || data.some((item) => item.total_units !== undefined);
 
   return (
     <Panel
