@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from app.api.predictions import router as prediction_router
 from app.api.agents import router as agents_router
 from app.api.simulations import router as simulations_router
+from app.api.scenarios import router as scenarios_router
 
 app = FastAPI(
     title="THE WIND SHIFT",
@@ -14,6 +15,7 @@ app = FastAPI(
 app.include_router(prediction_router)
 app.include_router(agents_router)
 app.include_router(simulations_router)
+app.include_router(scenarios_router)
 
 
 @app.get("/")
