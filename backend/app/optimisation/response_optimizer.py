@@ -257,7 +257,6 @@ def optimise_allocations(
         "simulation_id": simulation_id,
 
         "assignments": assignments,
-git add backend/app/optimisation/response_optimizer.py
 
         "unassigned_targets": unassigned_targets,
 
