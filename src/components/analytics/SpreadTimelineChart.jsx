@@ -1,0 +1,50 @@
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { CHART_COLORS } from '../../constants/theme';
+import { Panel } from '../common/Panel';
+
+function TooltipBox({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div
+      className="rounded border px-3 py-2 text-xs font-mono"
+      style={{ backgroundColor: CHART_COLORS.tooltipBg, borderColor: CHART_COLORS.tooltipBorder }}
+    >
+      <div className="text-slate-300 font-semibold mb-1">T+{label}m</div>
+      {payload.map((entry) => (
+        <div key={entry.dataKey} className="flex items-center justify-between gap-4 py-0.5">
+          <span style={{ color: entry.color }}>{entry.name}</span>
+          <span className="text-slate-100 tabular-nums">{entry.value} ha</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function SpreadTimelineChart({ data = [] }) {
+  return (
+    <Panel title="Fire Spread Timeline" subtitle="Active flame front vs cumulative burned hectares">
+      <div className="h-[260px] w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke={CHART_COLORS.grid} />
+            <XAxis dataKey="minute" stroke={CHART_COLORS.axis} tick={{ fontSize: 11, fill: '#94a3b8' }} tickFormatter={(v) => `${v}m`} />
+            <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 11, fill: '#94a3b8' }} unit=" ha" />
+            <Tooltip content={<TooltipBox />} />
+            <Legend wrapperStyle={{ fontSize: '11px' }} />
+            <Area type="monotone" dataKey="burnedHa" name="Burned Area" stroke={CHART_COLORS.burned} fill="#57534e" fillOpacity={0.35} strokeWidth={2} />
+            <Area type="monotone" dataKey="activeHa" name="Active Fire" stroke={CHART_COLORS.fire} fill={CHART_COLORS.fire} fillOpacity={0.28} strokeWidth={2} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+    </Panel>
+  );
+}
