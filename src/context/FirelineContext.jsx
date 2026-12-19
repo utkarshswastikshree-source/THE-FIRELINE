@@ -489,7 +489,7 @@ export function FirelineProvider({ children }) {
   );
 
   const allocateAgents = useCallback(
-    ({ agentId = null, target = null, strategy = 'optimised' } = {}) =>
+    () =>
       runExclusive('allocate', async () => {
         const current = simStateRef.current;
         const res = await agentService.allocateAgents({
