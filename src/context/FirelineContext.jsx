@@ -206,7 +206,7 @@ export function FirelineProvider({ children }) {
             cells: stateRes.cells,
             environment: stateRes.environment,
           }),
-          resourceService.getMissionAnalytics(),
+          resourceService.getMissionAnalytics({ useDemo, simulationId: stateRes.simulation_id }),
         ]);
 
         setSpreadHistory([]);
@@ -267,6 +267,15 @@ export function FirelineProvider({ children }) {
     }
   }, []);
 
+  const refreshAnalytics = useCallback(async (simulationId = simStateRef.current?.simulation_id) => {
+    const current = simStateRef.current;
+    const result = await resourceService.getMissionAnalytics({
+      useDemo: current?.dataSource === 'demo' || isDemoMode,
+      simulationId,
+    });
+    setAnalytics(result);
+    return result;
+  }, [isDemoMode]);
   const startSimulation = useCallback(
     () =>
       runExclusive('start', async () => {
@@ -368,7 +377,10 @@ export function FirelineProvider({ children }) {
           currentStep: current.current_step,
         });
         applySimulationPayload(res);
-        if (res.dataSource === 'backend') setPrediction(null);
+        if (res.dataSource === 'backend') {
+          setPrediction(null);
+          await refreshAnalytics(res.simulation_id);
+        }
       }),
     [applySimulationPayload, isDemoMode, recordHistoryPoint, runExclusive]
   );
@@ -394,8 +406,9 @@ export function FirelineProvider({ children }) {
           setAgents(fresh.agents);
           setEnvironment(fresh.environment);
         }
+        await refreshAnalytics(fresh.simulation_id);
       }),
-    [applySimulationPayload, isDemoMode, runExclusive]
+    [applySimulationPayload, isDemoMode, refreshAnalytics, runExclusive]
   );
 
   /**
@@ -502,6 +515,9 @@ export function FirelineProvider({ children }) {
           setAgents(res.agents);
           setAgentsSource(res.dataSource);
         }
+        if (res.success && res.dataSource === 'backend') {
+          await refreshAnalytics(current?.simulation_id);
+        }
         setAllocationNotice(
           res.success
             ? {
@@ -518,7 +534,7 @@ export function FirelineProvider({ children }) {
         );
         return res;
       }),
-    [isDemoMode, prediction, runExclusive]
+    [isDemoMode, prediction, refreshAnalytics, runExclusive]
   );
 
   const refreshScenarios = useCallback(
@@ -596,6 +612,7 @@ export function FirelineProvider({ children }) {
       scenariosSource,
       scenariosPending,
       analytics,
+      refreshAnalytics,
       spreadHistory,
       isPlaying,
       isLoading,
