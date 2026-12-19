@@ -20,6 +20,7 @@ export const FORCE_DEMO_MODE =
  */
 export const API_ENDPOINTS = Object.freeze({
   HEALTH: '/api/v1/health',
+  ENVIRONMENT: '/api/v1/environment',
   SIMULATIONS: '/api/v1/simulations',
   SIMULATION_UNITS: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/units`,
   SIMULATION_STATE: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}`,
