@@ -1,24 +1,34 @@
-import { CELL_STATE, GRID_SIZE, UNIT_STATUS, UNIT_TYPE } from '../constants/grid';
-import { createEmptyMatrix } from '../types/schemas';
+import {
+  FIRE_STATE,
+  GRID_SIZE,
+  SIMULATION_STATUS,
+  TIMESTEP_MINUTES,
+  UNIT_STATUS,
+  UNIT_TYPE,
+} from '../constants/grid';
+import {
+  classifyRiskScore,
+  computeContractStatistics,
+  createCell,
+  diffCellGrids,
+} from '../types/schemas';
 
 /**
  * STATIC DEMO FIXTURE GENERATOR — NOT A FIRE PHYSICS OR AI MODEL.
  *
- * Produces deterministic, pre-authored 64×64 snapshot frames (t = 0..120 min)
- * so Member 1's Digital Twin Canvas, playback controls, prediction overlay,
- * and unit markers can be inspected before the Python FastAPI backend (Member 3)
- * and AI agent engine (Member 4) are connected.
+ * Emits Contract v1 compatible 64×64 cell objects (zero-based row, col),
+ * 10-minute timesteps, `changed_cells` deltas, risk scores (0..1) and
+ * categories (`low`, `medium`, `high`, `critical`), and firefighting agents.
  *
- * All outputs carry `dataSource: 'demo'`.
+ * All outputs carry explicit `dataSource: 'demo'`.
  */
 
-const STEP_DURATION_MINUTES = 5;
-const TOTAL_DEMO_FRAMES = 25; // 0 min .. 120 min
+export const DEMO_FRAME_COUNT = 19; // steps 0..18 (0 .. 180 min @ 10 min/step)
+export const DEMO_SIMULATION_ID = 'demo-sim-v1-ooty-04';
 const BASE_TIMESTAMP_MS = Date.UTC(2026, 7, 14, 14, 0, 0);
 
-// Deterministic pseudo-random helper purely for static terrain layout variety.
-function hash2D(x, y) {
-  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+function hash2D(row, col) {
+  const n = Math.sin(col * 127.1 + row * 311.7) * 43758.5453123;
   return n - Math.floor(n);
 }
 
@@ -26,354 +36,347 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
-function buildStaticTerrain() {
-  const terrain = createEmptyMatrix(CELL_STATE.UNBURNED_SPARSE);
-  const elevation = createEmptyMatrix(120);
-
-  for (let y = 0; y < GRID_SIZE; y += 1) {
-    for (let x = 0; x < GRID_SIZE; x += 1) {
-      // Ridge + valley synthetic elevation profile (meters)
+function buildStaticBaseCells() {
+  const base = Array.from({ length: GRID_SIZE }, (_, row) =>
+    Array.from({ length: GRID_SIZE }, (_, col) => {
       const ridge =
-        Math.sin(x * 0.095 + 0.4) * 90 +
-        Math.cos(y * 0.085 - 0.3) * 75 +
-        Math.exp(-((x - 18) ** 2 + (y - 20) ** 2) / 380) * 180 +
-        Math.exp(-((x - 45) ** 2 + (y - 38) ** 2) / 420) * 150;
-      elevation[y][x] = Math.round(340 + ridge + hash2D(x, y) * 12);
+        Math.sin(col * 0.095 + 0.4) * 90 +
+        Math.cos(row * 0.085 - 0.3) * 75 +
+        Math.exp(-((col - 18) ** 2 + (row - 20) ** 2) / 380) * 180 +
+        Math.exp(-((col - 45) ** 2 + (row - 38) ** 2) / 420) * 150;
+      const elevation = Math.round(340 + ridge + hash2D(row, col) * 12);
 
-      // Dense vegetation canopy bands
-      const canopyScore =
-        Math.sin(x * 0.14) * Math.cos(y * 0.11) +
-        (elevation[y][x] - 320) / 280 +
-        (hash2D(x * 0.7, y * 0.7) - 0.5) * 0.45;
-      if (canopyScore > 0.28) {
-        terrain[y][x] = CELL_STATE.VEGETATION;
-      }
+      // Finite-difference synthetic slope in degrees (fixture only)
+      const dx = Math.cos(col * 0.095 + 0.4) * 9;
+      const dy = -Math.sin(row * 0.085 - 0.3) * 7;
+      const slope = Number(clamp(Math.sqrt(dx * dx + dy * dy) * 2.1 + hash2D(col, row) * 6, 1, 38).toFixed(1));
 
-      // Winding river / reservoir along eastern-southern edge (natural barrier)
-      const riverCenterX = 52 + Math.sin(y * 0.13) * 4.2;
-      if (Math.abs(x - riverCenterX) < 1.35 && y > 4 && y < 62) {
-        terrain[y][x] = CELL_STATE.WATER;
-      }
-      // Small alpine lake near NW corner
-      if ((x - 10) ** 2 / 22 + (y - 52) ** 2 / 14 <= 1) {
-        terrain[y][x] = CELL_STATE.WATER;
-      }
-    }
-  }
+      // Natural river/lake represented via zero vegetation + high moisture (no separate fire_state)
+      const riverCenterCol = 52 + Math.sin(row * 0.13) * 4.2;
+      const isRiver = Math.abs(col - riverCenterCol) < 1.35 && row > 4 && row < 62;
+      const isLake = (col - 10) ** 2 / 22 + (row - 52) ** 2 / 14 <= 1;
 
-  // Protected safe zones (evacuation town / relay infrastructure)
-  const safeBlocks = [
-    { x0: 44, y0: 8, x1: 50, y1: 12 }, // North Ridge Station
-    { x0: 56, y0: 46, x1: 61, y1: 52 }, // East Basin Depot
-    { x0: 7, y0: 10, x1: 11, y1: 13 }, // West Lookout Refuge
-  ];
-  for (const b of safeBlocks) {
-    for (let y = b.y0; y <= b.y1; y += 1) {
-      for (let x = b.x0; x <= b.x1; x += 1) {
-        terrain[y][x] = CELL_STATE.SAFE_ZONE;
-      }
-    }
-  }
+      const canopyRaw =
+        0.5 +
+        0.28 * Math.sin(col * 0.14) * Math.cos(row * 0.11) +
+        (elevation - 320) / 800 +
+        (hash2D(row * 0.7, col * 0.7) - 0.5) * 0.25;
+      const vegetation_density = isRiver || isLake ? 0 : Number(clamp(canopyRaw, 0.12, 0.96).toFixed(2));
+      const moisture = isRiver || isLake ? 1.0 : Number(clamp(0.18 + (1 - vegetation_density) * 0.12 + hash2D(row + 7, col) * 0.14, 0.08, 0.52).toFixed(2));
 
-  // Pre-constructed static demo firebreak line protecting North Ridge Station
+      return createCell(row, col, {
+        elevation,
+        slope,
+        vegetation_density,
+        moisture,
+        fire_intensity: 0,
+        fire_state: FIRE_STATE.UNBURNED,
+        risk_score: 0.05,
+        risk_category: 'low',
+        predicted_probability: 0,
+      });
+    })
+  );
+
+  // Pre-existing demo containment firebreak protecting NE quadrant
   for (let i = 0; i <= 14; i += 1) {
-    const fx = 34 + Math.floor(i * 0.65);
-    const fy = 18 - Math.floor(i * 0.35);
-    if (fx >= 0 && fx < GRID_SIZE && fy >= 0 && fy < GRID_SIZE) {
-      terrain[fy][fx] = CELL_STATE.FIREBREAK;
+    const col = 34 + Math.floor(i * 0.65);
+    const row = 18 - Math.floor(i * 0.35);
+    if (row >= 0 && row < GRID_SIZE && col >= 0 && col < GRID_SIZE) {
+      base[row][col].fire_state = FIRE_STATE.FIREBREAK;
+      base[row][col].vegetation_density = 0;
     }
   }
 
-  return { terrain, elevation };
+  return base;
 }
 
-const STATIC_BASE = buildStaticTerrain();
+const STATIC_BASE = buildStaticBaseCells();
 
-// Fixed elliptical fire envelope descriptor for static demo frame generation.
 const DEMO_FRONTS = [
   {
     id: 'ZONE-ALPHA',
     name: 'Pine Ridge North',
     sector: 'B2',
-    cx: 21,
-    cy: 27,
-    baseRx: 2.2,
-    baseRy: 1.9,
-    driftX: 0.42, // illustrative NE drift per step
-    driftY: -0.22,
-    growRx: 0.38,
-    growRy: 0.28,
+    row: 27,
+    col: 21,
+    baseRRow: 2.0,
+    baseRCol: 2.3,
+    driftRow: -0.35,
+    driftCol: 0.62,
+    growRRow: 0.42,
+    growRCol: 0.55,
     angle: -0.35,
   },
   {
     id: 'ZONE-BRAVO',
     name: 'Cedar Creek West',
     sector: 'C3',
-    cx: 34,
-    cy: 42,
-    baseRx: 1.6,
-    baseRy: 1.4,
-    driftX: 0.30,
-    driftY: -0.18,
-    growRx: 0.29,
-    growRy: 0.22,
+    row: 42,
+    col: 34,
+    baseRRow: 1.5,
+    baseRCol: 1.7,
+    driftRow: -0.28,
+    driftCol: 0.45,
+    growRRow: 0.32,
+    growRCol: 0.42,
     angle: -0.25,
   },
 ];
 
-function evaluateFrontDistance(x, y, front, step) {
-  const cx = front.cx + front.driftX * step;
-  const cy = front.cy + front.driftY * step;
-  const rx = front.baseRx + front.growRx * step;
-  const ry = front.baseRy + front.growRy * step;
-  const dx = x - cx;
-  const dy = y - cy;
+function evaluateFrontDistance(row, col, front, step) {
+  const cRow = front.row + front.driftRow * step;
+  const cCol = front.col + front.driftCol * step;
+  const rRow = front.baseRRow + front.growRRow * step;
+  const rCol = front.baseRCol + front.growRCol * step;
+  const dCol = col - cCol;
+  const dRow = row - cRow;
   const cos = Math.cos(front.angle);
   const sin = Math.sin(front.angle);
-  const lx = dx * cos - dy * sin;
-  const ly = dx * sin + dy * cos;
-  const wobble = (hash2D(x, y) - 0.5) * 0.18;
-  return Math.sqrt((lx / rx) ** 2 + (ly / ry) ** 2) + wobble;
+  const lx = dCol * cos - dRow * sin;
+  const ly = dCol * sin + dRow * cos;
+  const wobble = (hash2D(row, col) - 0.5) * 0.16;
+  return Math.sqrt((lx / rCol) ** 2 + (ly / rRow) ** 2) + wobble;
 }
 
-function buildDemoUnits(step) {
-  const t = step / (TOTAL_DEMO_FRAMES - 1);
+export function buildDemoAgents(step = 0) {
+  const t = step / (DEMO_FRAME_COUNT - 1);
   return [
     {
-      id: 'U-101',
+      id: 'ENG-01',
       callsign: 'ENG-01',
       type: UNIT_TYPE.ENGINE,
       status: UNIT_STATUS.ENGAGED,
-      x: clamp(Math.round(28 + t * 9), 0, GRID_SIZE - 1),
-      y: clamp(Math.round(22 - t * 3), 0, GRID_SIZE - 1),
-      targetX: 39,
-      targetY: 16,
-      waterPct: Math.round(92 - t * 38),
-      fatiguePct: Math.round(18 + t * 32),
-      assignment: 'Pine Ridge containment flank',
+      position: {
+        row: clamp(Math.round(22 - t * 3), 0, GRID_SIZE - 1),
+        col: clamp(Math.round(28 + t * 9), 0, GRID_SIZE - 1),
+      },
+      target_position: { row: 16, col: 39 },
+      capacity: Math.round(92 - t * 38),
+      assigned_task: 'Pine Ridge NE flank suppression',
     },
     {
-      id: 'U-102',
+      id: 'ENG-04',
       callsign: 'ENG-04',
       type: UNIT_TYPE.ENGINE,
       status: UNIT_STATUS.ENGAGED,
-      x: clamp(Math.round(41 + t * 3), 0, GRID_SIZE - 1),
-      y: clamp(Math.round(39 - t * 4), 0, GRID_SIZE - 1),
-      targetX: 44,
-      targetY: 34,
-      waterPct: Math.round(88 - t * 42),
-      fatiguePct: Math.round(22 + t * 28),
-      assignment: 'Cedar Creek east anchor',
+      position: {
+        row: clamp(Math.round(39 - t * 4), 0, GRID_SIZE - 1),
+        col: clamp(Math.round(41 + t * 3), 0, GRID_SIZE - 1),
+      },
+      target_position: { row: 34, col: 44 },
+      capacity: Math.round(88 - t * 42),
+      assigned_task: 'Cedar Creek east anchor',
     },
     {
-      id: 'U-201',
+      id: 'GC-ALPHA',
       callsign: 'GC-ALPHA',
       type: UNIT_TYPE.GROUND_CREW,
       status: UNIT_STATUS.ENGAGED,
-      x: clamp(Math.round(33 + t * 6), 0, GRID_SIZE - 1),
-      y: clamp(Math.round(19 - t * 3), 0, GRID_SIZE - 1),
-      targetX: 41,
-      targetY: 14,
-      waterPct: Math.round(74 - t * 24),
-      fatiguePct: Math.round(26 + t * 34),
-      assignment: 'North Ridge Station line hold',
+      position: {
+        row: clamp(Math.round(19 - t * 3), 0, GRID_SIZE - 1),
+        col: clamp(Math.round(33 + t * 6), 0, GRID_SIZE - 1),
+      },
+      target_position: { row: 14, col: 41 },
+      capacity: Math.round(74 - t * 24),
+      assigned_task: 'Hold northern firebreak line',
     },
     {
-      id: 'U-202',
+      id: 'GC-BRAVO',
       callsign: 'GC-BRAVO',
       type: UNIT_TYPE.GROUND_CREW,
-      status: step < 4 ? UNIT_STATUS.EN_ROUTE : UNIT_STATUS.ENGAGED,
-      x: clamp(Math.round(20 + t * 14), 0, GRID_SIZE - 1),
-      y: clamp(Math.round(44 - t * 8), 0, GRID_SIZE - 1),
-      targetX: 36,
-      targetY: 36,
-      waterPct: Math.round(95 - t * 30),
-      fatiguePct: Math.round(12 + t * 25),
-      assignment: 'Cedar Creek south heel',
+      status: step < 3 ? UNIT_STATUS.EN_ROUTE : UNIT_STATUS.ENGAGED,
+      position: {
+        row: clamp(Math.round(44 - t * 8), 0, GRID_SIZE - 1),
+        col: clamp(Math.round(20 + t * 14), 0, GRID_SIZE - 1),
+      },
+      target_position: { row: 36, col: 36 },
+      capacity: Math.round(95 - t * 30),
+      assigned_task: 'Cedar Creek south heel mop-up',
     },
     {
-      id: 'U-301',
+      id: 'DOZ-02',
       callsign: 'DOZ-02',
       type: UNIT_TYPE.DOZER,
       status: UNIT_STATUS.ENGAGED,
-      x: clamp(Math.round(37 + t * 7), 0, GRID_SIZE - 1),
-      y: clamp(Math.round(16 - t * 2), 0, GRID_SIZE - 1),
-      targetX: 45,
-      targetY: 13,
-      waterPct: 100,
-      fatiguePct: Math.round(20 + t * 22),
-      assignment: 'Firebreak extension (demo line)',
+      position: {
+        row: clamp(Math.round(16 - t * 2), 0, GRID_SIZE - 1),
+        col: clamp(Math.round(37 + t * 7), 0, GRID_SIZE - 1),
+      },
+      target_position: { row: 13, col: 45 },
+      capacity: 100,
+      assigned_task: 'Firebreak ridge extension (demo)',
     },
     {
-      id: 'U-401',
+      id: 'AIR-07',
       callsign: 'AIR-07',
       type: UNIT_TYPE.AERIAL_TANKER,
-      status: step % 5 === 0 ? UNIT_STATUS.RETURNING : UNIT_STATUS.ENGAGED,
-      x: clamp(Math.round(25 + Math.sin(step * 0.45) * 8 + t * 6), 0, GRID_SIZE - 1),
-      y: clamp(Math.round(24 + Math.cos(step * 0.45) * 6 - t * 4), 0, GRID_SIZE - 1),
-      targetX: 32,
-      targetY: 20,
-      waterPct: Math.round(100 - ((step * 18) % 85)),
-      fatiguePct: Math.round(14 + t * 20),
-      assignment: 'Head-fire retardant drop loop',
+      status: step % 4 === 0 && step > 0 ? UNIT_STATUS.RETURNING : UNIT_STATUS.ENGAGED,
+      position: {
+        row: clamp(Math.round(24 + Math.cos(step * 0.5) * 6 - t * 4), 0, GRID_SIZE - 1),
+        col: clamp(Math.round(25 + Math.sin(step * 0.5) * 8 + t * 6), 0, GRID_SIZE - 1),
+      },
+      target_position: { row: 20, col: 32 },
+      capacity: Math.round(100 - ((step * 22) % 85)),
+      assigned_task: 'Retardant drop loop (Sector B2)',
     },
     {
-      id: 'U-501',
+      id: 'DRN-11',
       callsign: 'DRN-11',
       type: UNIT_TYPE.DRONE_SCOUT,
       status: UNIT_STATUS.ENGAGED,
-      x: clamp(Math.round(26 + t * 14 + Math.cos(step * 0.6) * 3), 0, GRID_SIZE - 1),
-      y: clamp(Math.round(31 - t * 6 + Math.sin(step * 0.6) * 3), 0, GRID_SIZE - 1),
-      targetX: 40,
-      targetY: 24,
-      waterPct: 100,
-      fatiguePct: Math.round(10 + t * 18),
-      assignment: 'Thermal perimeter telemetry',
+      position: {
+        row: clamp(Math.round(31 - t * 6 + Math.sin(step * 0.65) * 3), 0, GRID_SIZE - 1),
+        col: clamp(Math.round(26 + t * 14 + Math.cos(step * 0.65) * 3), 0, GRID_SIZE - 1),
+      },
+      target_position: { row: 24, col: 40 },
+      capacity: 100,
+      assigned_task: 'Thermal perimeter scan',
     },
     {
-      id: 'U-103',
+      id: 'ENG-09',
       callsign: 'ENG-09',
       type: UNIT_TYPE.ENGINE,
       status: UNIT_STATUS.STANDBY,
-      x: 47,
-      y: 10,
-      targetX: 47,
-      targetY: 10,
-      waterPct: 100,
-      fatiguePct: 6,
-      assignment: 'North Ridge Station reserve',
+      position: { row: 10, col: 47 },
+      target_position: null,
+      capacity: 100,
+      assigned_task: 'North Ridge reserve',
     },
   ];
 }
 
-function buildDemoFrame(stepIndex, extraFirebreaks = []) {
-  const step = clamp(stepIndex, 0, TOTAL_DEMO_FRAMES - 1);
-  const grid = STATIC_BASE.terrain.map((row) => [...row]);
-  const predictedSpread = createEmptyMatrix(0);
-  const riskMap = createEmptyMatrix(0);
-  const horizonStep = Math.min(step + 3, TOTAL_DEMO_FRAMES - 1);
+export function getDemoEnvironment(step = 0) {
+  const wave = Math.sin(step * 0.35);
+  return {
+    temperature_c: Number((34.2 + wave * 1.1 + step * 0.05).toFixed(1)),
+    humidity_pct: Math.round(clamp(22 - wave * 2.5 - step * 0.12, 12, 40)),
+    wind_speed_kmh: Math.round(28 + wave * 4.5),
+    wind_direction_deg: Math.round(52 + wave * 8),
+    wind_direction_label: 'NE',
+    fuel_moisture_pct: Number(clamp(8.4 - step * 0.06, 5.2, 12).toFixed(1)),
+    drought_index: 76,
+    fire_danger_index: Math.round(clamp(78 + step * 0.45, 0, 100)),
+    fire_danger_rating: step > 9 ? 'critical' : 'high',
+    dataSource: 'demo',
+  };
+}
 
-  // Add any user-placed demo firebreaks (visual annotation only)
-  for (const fb of extraFirebreaks) {
-    if (fb.y >= 0 && fb.y < GRID_SIZE && fb.x >= 0 && fb.x < GRID_SIZE) {
-      if (grid[fb.y][fb.x] !== CELL_STATE.WATER && grid[fb.y][fb.x] !== CELL_STATE.SAFE_ZONE) {
-        grid[fb.y][fb.x] = CELL_STATE.FIREBREAK;
-      }
-    }
-  }
+function buildFrameCells(stepIndex) {
+  const step = clamp(stepIndex, 0, DEMO_FRAME_COUNT - 1);
+  const horizonStep = Math.min(step + 2, DEMO_FRAME_COUNT - 1);
 
-  // Static zone metrics accumulators
   const zoneStats = DEMO_FRONTS.map((f) => ({
     id: f.id,
     name: f.name,
     sector: f.sector,
-    centerX: Math.round(f.cx + f.driftX * step),
-    centerY: Math.round(f.cy + f.driftY * step),
-    activeCells: 0,
-    burnedCells: 0,
+    center_row: Math.round(f.row + f.driftRow * step),
+    center_col: Math.round(f.col + f.driftCol * step),
+    burning_cells: 0,
+    burned_cells: 0,
   }));
 
-  let highRiskCellsCount = 0;
-
-  for (let y = 0; y < GRID_SIZE; y += 1) {
-    for (let x = 0; x < GRID_SIZE; x += 1) {
-      const baseCell = grid[y][x];
-      const isBarrier =
-        baseCell === CELL_STATE.WATER ||
-        baseCell === CELL_STATE.FIREBREAK ||
-        baseCell === CELL_STATE.SAFE_ZONE;
+  const cells = STATIC_BASE.map((rowArr, row) =>
+    rowArr.map((baseCell, col) => {
+      const isFirebreak = baseCell.fire_state === FIRE_STATE.FIREBREAK;
+      const isWater = baseCell.vegetation_density === 0 && baseCell.moisture >= 0.99;
 
       let minDist = Infinity;
       let minHorizonDist = Infinity;
       let closestIdx = 0;
 
       for (let i = 0; i < DEMO_FRONTS.length; i += 1) {
-        const d = evaluateFrontDistance(x, y, DEMO_FRONTS[i], step);
+        const d = evaluateFrontDistance(row, col, DEMO_FRONTS[i], step);
         if (d < minDist) {
           minDist = d;
           closestIdx = i;
         }
-        const hd = evaluateFrontDistance(x, y, DEMO_FRONTS[i], horizonStep);
+        const hd = evaluateFrontDistance(row, col, DEMO_FRONTS[i], horizonStep);
         if (hd < minHorizonDist) {
           minHorizonDist = hd;
         }
       }
 
-      if (!isBarrier) {
+      let fire_state = baseCell.fire_state;
+      let fire_intensity = 0;
+      let predicted_probability = 0;
+
+      if (!isFirebreak && !isWater) {
         if (minDist < 0.72 && step > 0) {
-          grid[y][x] = CELL_STATE.BURNED;
-          zoneStats[closestIdx].burnedCells += 1;
+          fire_state = FIRE_STATE.BURNED;
+          fire_intensity = Number(clamp(0.08 + hash2D(row + step, col) * 0.1, 0, 0.2).toFixed(2));
+          zoneStats[closestIdx].burned_cells += 1;
         } else if (minDist <= 1.0) {
-          grid[y][x] = CELL_STATE.ACTIVE_FIRE;
-          zoneStats[closestIdx].activeCells += 1;
+          fire_state = FIRE_STATE.BURNING;
+          // Higher intensity near the active flaming rim
+          fire_intensity = Number(
+            clamp(0.45 + minDist * 0.45 + baseCell.vegetation_density * 0.1, 0.35, 1.0).toFixed(2)
+          );
+          zoneStats[closestIdx].burning_cells += 1;
         } else if (minHorizonDist <= 1.05 && minDist > 1.0) {
-          // Pre-authored illustrative spread ring for the +15 min overlay toggle
-          const prob = clamp(1 - (minHorizonDist - 0.5) * 1.1, 0.25, 0.95);
-          predictedSpread[y][x] = Number(prob.toFixed(2));
+          predicted_probability = Number(clamp(1 - (minHorizonDist - 0.5) * 1.1, 0.25, 0.95).toFixed(2));
         }
       }
 
-      // Static illustrative risk surface weighted by canopy + proximity to active fronts
-      const fuelWeight = baseCell === CELL_STATE.VEGETATION ? 0.28 : 0.12;
-      const proxWeight = isBarrier ? 0 : clamp(1 - (minDist - 1.0) / 2.8, 0, 0.72);
-      const risk = isBarrier ? 0.02 : Number(clamp(fuelWeight + proxWeight, 0, 0.98).toFixed(2));
-      riskMap[y][x] = risk;
+      const fuelWeight = baseCell.vegetation_density * 0.32;
+      const proxWeight =
+        isFirebreak || isWater ? 0 : clamp(1 - (minDist - 1.0) / 2.8, 0, 0.7);
+      const risk_score =
+        isFirebreak || isWater
+          ? 0.02
+          : Number(clamp(fuelWeight + proxWeight, 0, 0.98).toFixed(2));
 
-      if (!isBarrier && risk >= 0.65 && grid[y][x] !== CELL_STATE.BURNED && grid[y][x] !== CELL_STATE.ACTIVE_FIRE) {
-        highRiskCellsCount += 1;
-      }
-    }
-  }
+      return {
+        ...baseCell,
+        fire_state,
+        fire_intensity,
+        risk_score,
+        risk_category: classifyRiskScore(risk_score),
+        predicted_probability,
+      };
+    })
+  );
 
-  const containmentPct = Math.min(78, Math.round(14 + step * 2.1));
-
+  const containment_pct = Math.min(78, Math.round(14 + step * 3.1));
   const activeZones = zoneStats.map((z, idx) => ({
     ...z,
-    severity: idx === 0 ? (z.activeCells > 45 ? 'critical' : 'high') : z.activeCells > 28 ? 'high' : 'moderate',
-    trend: step > 18 ? 'contained' : idx === 0 ? 'expanding' : 'steady',
-    containmentPct: clamp(containmentPct + (idx === 1 ? 12 : -6), 0, 100),
+    severity: idx === 0 ? (z.burning_cells > 45 ? 'critical' : 'high') : z.burning_cells > 28 ? 'high' : 'medium',
+    trend: step > 14 ? 'contained' : idx === 0 ? 'expanding' : 'steady',
+    containment_pct: clamp(containment_pct + (idx === 1 ? 12 : -6), 0, 100),
   }));
 
-  const envWave = Math.sin(step * 0.35);
-  const environment = {
-    temperatureC: Number((34.2 + envWave * 1.1 + step * 0.04).toFixed(1)),
-    humidityPct: Math.round(clamp(22 - envWave * 2.5 - step * 0.1, 12, 40)),
-    windSpeedKmh: Math.round(28 + envWave * 4.5),
-    windDirectionDeg: Math.round(52 + envWave * 8),
-    windDirectionLabel: 'NE',
-    fuelMoisturePct: Number(clamp(8.4 - step * 0.05, 5.2, 12).toFixed(1)),
-    droughtIndex: 76,
-    fireDangerIndex: Math.round(clamp(78 + step * 0.35, 0, 100)),
-    fireDangerRating: step > 12 ? 'extreme' : 'high',
-  };
-
-  return {
-    scenarioId: 'demo-ooty-sector-4',
-    stepIndex: step,
-    totalSteps: TOTAL_DEMO_FRAMES,
-    simTimeMinutes: step * STEP_DURATION_MINUTES,
-    stepDurationMinutes: STEP_DURATION_MINUTES,
-    timestampIso: new Date(BASE_TIMESTAMP_MS + step * STEP_DURATION_MINUTES * 60000).toISOString(),
-    gridSize: GRID_SIZE,
-    cellSizeMeters: 100,
-    grid,
-    predictedSpread,
-    riskMap,
-    elevationMap: STATIC_BASE.elevation,
-    environment,
-    units: buildDemoUnits(step),
-    activeZones,
-    highRiskCellsCount,
-    containmentPct,
-    status: step === TOTAL_DEMO_FRAMES - 1 ? 'complete' : 'paused',
-    dataSource: 'demo',
-    predictionHorizonLabel: '+15 min',
-  };
+  return { cells, activeZones, containment_pct };
 }
 
-export const DEMO_FRAME_COUNT = TOTAL_DEMO_FRAMES;
-export const DEMO_STEP_MINUTES = STEP_DURATION_MINUTES;
+export function getDemoSimulationState(stepIndex = 0, { includeChangedFromPrev = false } = {}) {
+  const step = clamp(stepIndex, 0, DEMO_FRAME_COUNT - 1);
+  const { cells, activeZones, containment_pct } = buildFrameCells(step);
+  const agents = buildDemoAgents(step);
+  const statistics = computeContractStatistics(cells, { containment_pct }, agents);
 
-export function getDemoSimulationFrame(stepIndex = 0, extraFirebreaks = []) {
-  return buildDemoFrame(stepIndex, extraFirebreaks);
+  let changed_cells = [];
+  if (includeChangedFromPrev && step > 0) {
+    const prev = buildFrameCells(step - 1);
+    changed_cells = diffCellGrids(prev.cells, cells);
+  }
+
+  return {
+    simulation_id: DEMO_SIMULATION_ID,
+    current_step: step,
+    total_steps: DEMO_FRAME_COUNT,
+    timestep_minutes: TIMESTEP_MINUTES,
+    elapsed_minutes: step * TIMESTEP_MINUTES,
+    timestamp_iso: new Date(BASE_TIMESTAMP_MS + step * TIMESTEP_MINUTES * 60000).toISOString(),
+    grid_size: GRID_SIZE,
+    cell_size_meters: 100,
+    status: step === DEMO_FRAME_COUNT - 1 ? SIMULATION_STATUS.COMPLETED : step === 0 ? SIMULATION_STATUS.IDLE : SIMULATION_STATUS.PAUSED,
+    cells,
+    changed_cells,
+    statistics,
+    active_zones: activeZones,
+    agents,
+    environment: getDemoEnvironment(step),
+    prediction_horizon_label: '+20 min',
+    dataSource: 'demo',
+  };
 }

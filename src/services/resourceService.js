@@ -1,55 +1,27 @@
-import { apiRequest } from './apiClient';
-import { DEMO_MISSION_ANALYTICS, DEMO_RISK_INTELLIGENCE } from '../demo/demoAnalytics';
-import { getDemoSimulationFrame } from '../demo/demoGridGenerator';
+import { agentService } from './agentService';
+import { predictionService } from './predictionService';
+import { DEMO_MISSION_ANALYTICS } from '../demo/demoAnalytics';
 
 /**
- * Resource, Risk Intelligence & Mission Analytics API adapter.
- * Primary integration point for Member 2 (Analytics & Resource Dashboard)
- * and Member 4 (Adaptation Engine signals).
- *
- * Endpoints:
- *   GET /api/v1/resources/units
- *   GET /api/v1/analytics/risk
- *   GET /api/v1/analytics/mission
+ * Compatibility facade preserving Member 2 imports without duplicating API logic.
+ * Delegates agents -> agentService and risk -> predictionService.
  */
-
 export const resourceService = {
-  async getUnits({ stepIndex = 0, useDemo = false } = {}) {
-    if (!useDemo) {
-      try {
-        const data = await apiRequest('/api/v1/resources/units');
-        if (Array.isArray(data?.units)) {
-          return { units: data.units, dataSource: 'live' };
-        }
-      } catch {
-        // Fallback to demo fixture
-      }
-    }
-    const frame = getDemoSimulationFrame(stepIndex);
-    return { units: frame.units, dataSource: 'demo' };
-  },
+  getUnits: ({ useDemo = false, stepIndex = 0 } = {}) =>
+    agentService.getAgents({ useDemo, stepIndex }),
 
-  async getRiskIntelligence({ useDemo = false } = {}) {
-    if (!useDemo) {
-      try {
-        const data = await apiRequest('/api/v1/analytics/risk');
-        return { ...data, dataSource: 'live' };
-      } catch {
-        // Fallback to demo fixture
-      }
-    }
-    return DEMO_RISK_INTELLIGENCE;
-  },
+  getRiskIntelligence: ({ useDemo = false, simulationId = null, currentStep = 0 } = {}) =>
+    predictionService.requestPrediction({ useDemo, simulationId, currentStep }),
 
-  async getMissionAnalytics({ useDemo = false } = {}) {
-    if (!useDemo) {
-      try {
-        const data = await apiRequest('/api/v1/analytics/mission');
-        return { ...data, dataSource: 'live' };
-      } catch {
-        // Fallback to demo fixture
-      }
-    }
-    return DEMO_MISSION_ANALYTICS;
+  /**
+   * Mission analytics endpoint is not yet confirmed in Contract v1.
+   * Returns clearly labeled demo fixtures until backend analytics route is finalized.
+   */
+  async getMissionAnalytics() {
+    return {
+      ...DEMO_MISSION_ANALYTICS,
+      dataSource: 'demo',
+      endpointPending: true,
+    };
   },
 };

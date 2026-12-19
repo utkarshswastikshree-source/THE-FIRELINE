@@ -1,166 +1,259 @@
-import { CELL_AREA_HECTARES, CELL_STATE, GRID_SIZE } from '../constants/grid';
+import {
+  CELL_AREA_HECTARES,
+  FIRE_STATE,
+  GRID_SIZE,
+  RISK_CATEGORY,
+  SIMULATION_STATUS,
+  TIMESTEP_MINUTES,
+} from '../constants/grid';
 
 /**
- * Shared integration schemas for THE FIRELINE.
- * All backend FastAPI responses (Member 3 & Member 4) should match or be normalized
- * to these exact structures inside src/services/*.js.
+ * Contract v1 shared schemas & pure normalization/merge helpers for THE FIRELINE.
+ *
+ * All coordinates are zero-based { row, col } where row, col ∈ [0..63].
+ * Backend responses (once implemented in FastAPI) are normalized conservatively
+ * without inventing or fabricating missing server values.
  */
 
 /**
- * @typedef {Object} EnvironmentParams
- * @property {number} temperatureC        Ambient air temperature in °C
- * @property {number} humidityPct         Relative humidity (0-100)
- * @property {number} windSpeedKmh        Sustained wind speed in km/h
- * @property {number} windDirectionDeg    Wind bearing in degrees (0=N, 90=E, 180=S, 270=W)
- * @property {string} windDirectionLabel  Compass label (e.g. 'NE')
- * @property {number} fuelMoisturePct     10-hr dead fuel moisture (0-100)
- * @property {number} droughtIndex        Drought index (0-100)
- * @property {number} fireDangerIndex     Composite index (0-100)
- * @property {string} fireDangerRating    'low' | 'moderate' | 'high' | 'extreme'
+ * @typedef {Object} GridCell
+ * @property {number} row                 Zero-based row index (0..63)
+ * @property {number} col                 Zero-based column index (0..63)
+ * @property {number} elevation           Terrain elevation in meters
+ * @property {number} slope               Terrain slope in degrees
+ * @property {number} vegetation_density  Normalized canopy/fuel density (0..1)
+ * @property {number} moisture            Normalized fuel moisture (0..1)
+ * @property {number} fire_intensity      Normalized burning intensity (0..1)
+ * @property {'unburned'|'burning'|'burned'|'firebreak'} fire_state
+ * @property {number} [risk_score]        Optional risk score (0..1)
+ * @property {'low'|'medium'|'high'|'critical'} [risk_category]
+ * @property {number} [predicted_probability] Optional predicted ignition prob (0..1)
  */
 
 /**
- * @typedef {Object} FireUnit
+ * @typedef {Object} FireAgent
  * @property {string} id
- * @property {string} callsign
- * @property {string} type                One of UNIT_TYPE values
- * @property {string} status              One of UNIT_STATUS values
- * @property {number} x                   Grid column (0..63)
- * @property {number} y                   Grid row (0..63)
- * @property {number} waterPct            Remaining water/retardant capacity (0-100)
- * @property {number} fatiguePct          Crew fatigue indicator (0-100)
- * @property {string} assignment          Human-readable tactical sector assignment
- * @property {number} [targetX]           Optional target column (0..63)
- * @property {number} [targetY]           Optional target row (0..63)
+ * @property {string} [callsign]
+ * @property {string} type
+ * @property {{row:number, col:number}} position
+ * @property {{row:number, col:number}|null} [target_position]
+ * @property {string} status
+ * @property {number} capacity            Remaining capacity (0..100 or backend units)
+ * @property {string} assigned_task
  */
 
 /**
- * @typedef {Object} FireZoneSummary
- * @property {string} id
- * @property {string} name
- * @property {string} sector
- * @property {number} centerX
- * @property {number} centerY
- * @property {number} activeCells
- * @property {number} burnedCells
- * @property {string} severity            'low' | 'moderate' | 'high' | 'critical'
- * @property {string} trend               'expanding' | 'steady' | 'contained'
- * @property {number} containmentPct
+ * @typedef {Object} SimulationStatistics
+ * @property {number} unburned_cells
+ * @property {number} burning_cells
+ * @property {number} burned_cells
+ * @property {number} firebreak_cells
+ * @property {number} burning_area_ha
+ * @property {number} burned_area_ha
+ * @property {number} high_risk_cells
+ * @property {number} containment_pct
+ * @property {number} [active_units]
  */
 
 /**
- * @typedef {Object} SimulationState
- * @property {string} scenarioId
- * @property {number} stepIndex           Discrete simulation step (0, 1, 2, ...)
- * @property {number} totalSteps          Total steps in fixture (or null for live unbounded)
- * @property {number} simTimeMinutes      Elapsed simulation time in minutes
- * @property {number} stepDurationMinutes Minutes per discrete step
- * @property {string} timestampIso        Simulated UTC timestamp
- * @property {number} gridSize            Always 64
- * @property {number} cellSizeMeters      Always 100
- * @property {number[][]} grid            64×64 matrix of CELL_STATE integers
- * @property {number[][]} predictedSpread 64×64 matrix of probability (0..1) for next horizon
- * @property {number[][]} riskMap         64×64 matrix of normalized risk score (0..1)
- * @property {number[][]} elevationMap    64×64 matrix of terrain elevation (meters)
- * @property {EnvironmentParams} environment
- * @property {FireUnit[]} units
- * @property {FireZoneSummary[]} activeZones
- * @property {number} highRiskCellsCount
- * @property {number} containmentPct
- * @property {string} status              'idle' | 'running' | 'paused' | 'complete'
- * @property {'demo'|'live'} dataSource   Explicit provenance flag
- * @property {string} predictionHorizonLabel e.g. '+15 min'
+ * Convert numeric risk score (0..1) into Contract v1 category.
  */
-
-/**
- * @typedef {Object} ScenarioResult
- * @property {string} id                  'baseline' | 'manual' | 'optimised'
- * @property {string} name
- * @property {string} strategyTag
- * @property {string} description
- * @property {number} burnedAreaHa
- * @property {number} protectedAreaHa
- * @property {number} containmentTimeMin
- * @property {number} resourceScore       Normalized consumption (0-100, lower is leaner)
- * @property {number} waterUsedLiters
- * @property {number} unitsDeployed
- * @property {number} retardantDrops
- * @property {number} firebreakLengthKm
- * @property {number} structuresProtectedPct
- * @property {number} finalContainmentPct
- * @property {Array<{minute:number, burnedHa:number, containmentPct:number}>} timeline
- * @property {string[]} keyNotes
- * @property {'demo'|'live'} dataSource
- */
-
-/**
- * Create an empty 64×64 numeric matrix.
- */
-export function createEmptyMatrix(fillValue = 0, size = GRID_SIZE) {
-  return Array.from({ length: size }, () => Array(size).fill(fillValue));
+export function classifyRiskScore(score) {
+  if (score >= 0.8) return RISK_CATEGORY.CRITICAL;
+  if (score >= 0.6) return RISK_CATEGORY.HIGH;
+  if (score >= 0.35) return RISK_CATEGORY.MEDIUM;
+  return RISK_CATEGORY.LOW;
 }
 
 /**
- * Compute authoritative UI summary metrics directly from a grid matrix.
- * Pure aggregation — no simulation logic.
+ * Create a Contract v1 GridCell object with safe defaults.
  */
-export function computeGridMetrics(grid, riskMap = null) {
-  let activeFireCells = 0;
-  let burnedCells = 0;
-  let vegetationCells = 0;
-  let firebreakCells = 0;
-  let safeZoneCells = 0;
-  let waterCells = 0;
-  let highRiskCells = 0;
-
-  for (let y = 0; y < grid.length; y += 1) {
-    const row = grid[y];
-    for (let x = 0; x < row.length; x += 1) {
-      const code = row[x];
-      if (code === CELL_STATE.ACTIVE_FIRE) activeFireCells += 1;
-      else if (code === CELL_STATE.BURNED) burnedCells += 1;
-      else if (code === CELL_STATE.VEGETATION) vegetationCells += 1;
-      else if (code === CELL_STATE.FIREBREAK) firebreakCells += 1;
-      else if (code === CELL_STATE.SAFE_ZONE) safeZoneCells += 1;
-      else if (code === CELL_STATE.WATER) waterCells += 1;
-
-      if (
-        riskMap &&
-        riskMap[y]?.[x] >= 0.65 &&
-        code !== CELL_STATE.BURNED &&
-        code !== CELL_STATE.WATER &&
-        code !== CELL_STATE.ACTIVE_FIRE
-      ) {
-        highRiskCells += 1;
-      }
-    }
-  }
+export function createCell(row, col, overrides = {}) {
+  const vegetation_density = overrides.vegetation_density ?? 0;
+  const moisture = overrides.moisture ?? 0;
+  const fire_intensity = overrides.fire_intensity ?? 0;
+  const fire_state = overrides.fire_state ?? FIRE_STATE.UNBURNED;
+  const risk_score = overrides.risk_score;
 
   return {
-    activeFireCells,
-    activeFireHa: activeFireCells * CELL_AREA_HECTARES,
-    burnedCells,
-    burnedAreaHa: burnedCells * CELL_AREA_HECTARES,
-    vegetationCells,
-    firebreakCells,
-    safeZoneCells,
-    waterCells,
-    highRiskCells,
-    highRiskHa: highRiskCells * CELL_AREA_HECTARES,
+    row,
+    col,
+    elevation: overrides.elevation ?? 0,
+    slope: overrides.slope ?? 0,
+    vegetation_density,
+    moisture,
+    fire_intensity,
+    fire_state,
+    ...(risk_score !== undefined
+      ? {
+          risk_score,
+          risk_category: overrides.risk_category ?? classifyRiskScore(risk_score),
+        }
+      : overrides.risk_category
+        ? { risk_category: overrides.risk_category }
+        : {}),
+    ...(overrides.predicted_probability !== undefined
+      ? { predicted_probability: overrides.predicted_probability }
+      : {}),
   };
 }
 
 /**
- * Convert grid cell coordinates to human-readable sector grid code & meter offsets.
+ * Build an empty 64×64 matrix of Contract v1 cell objects.
  */
-export function formatCellCoordinates(x, y, cellSizeMeters = 100) {
-  const sectorCol = Math.floor(x / 16);
-  const sectorRow = Math.floor(y / 16);
-  const colLabel = String.fromCharCode(65 + sectorCol); // A-D
-  const eastingM = x * cellSizeMeters;
-  const northingM = y * cellSizeMeters;
+export function createEmptyCellGrid(size = GRID_SIZE) {
+  return Array.from({ length: size }, (_, row) =>
+    Array.from({ length: size }, (_, col) => createCell(row, col))
+  );
+}
+
+/**
+ * Merge a list of Contract v1 `changed_cells` into an existing 64×64 cell grid
+ * using zero-based (row, col), cloning ONLY touched rows so untouched cells
+ * keep object identity and the full grid is never replaced.
+ */
+export function mergeChangedCells(currentGrid, changedCells = []) {
+  if (!Array.isArray(currentGrid) || !Array.isArray(changedCells) || changedCells.length === 0) {
+    return currentGrid;
+  }
+
+  let nextGrid = currentGrid;
+  const clonedRows = new Set();
+
+  for (const patch of changedCells) {
+    const row = patch?.row;
+    const col = patch?.col;
+    if (
+      !Number.isInteger(row) ||
+      !Number.isInteger(col) ||
+      row < 0 ||
+      row >= nextGrid.length ||
+      col < 0 ||
+      col >= (nextGrid[row]?.length ?? 0)
+    ) {
+      continue;
+    }
+
+    if (nextGrid === currentGrid) {
+      nextGrid = currentGrid.slice();
+    }
+    if (!clonedRows.has(row)) {
+      nextGrid[row] = nextGrid[row].slice();
+      clonedRows.add(row);
+    }
+
+    const existing = nextGrid[row][col];
+    const mergedRisk = patch.risk_score !== undefined ? patch.risk_score : existing.risk_score;
+    nextGrid[row][col] = {
+      ...existing,
+      ...patch,
+      row,
+      col,
+      ...(mergedRisk !== undefined && patch.risk_category === undefined
+        ? { risk_category: classifyRiskScore(mergedRisk) }
+        : {}),
+    };
+  }
+
+  return nextGrid;
+}
+
+/**
+ * Compute authoritative statistics directly from a Contract v1 64×64 cell grid.
+ * Pure aggregation — never mutates grid state.
+ */
+export function computeContractStatistics(cells, existingStats = null, agents = []) {
+  let unburned_cells = 0;
+  let burning_cells = 0;
+  let burned_cells = 0;
+  let firebreak_cells = 0;
+  let high_risk_cells = 0;
+
+  if (Array.isArray(cells)) {
+    for (let r = 0; r < cells.length; r += 1) {
+      const row = cells[r];
+      if (!row) continue;
+      for (let c = 0; c < row.length; c += 1) {
+        const cell = row[c];
+        if (!cell) continue;
+        if (cell.fire_state === FIRE_STATE.BURNING) burning_cells += 1;
+        else if (cell.fire_state === FIRE_STATE.BURNED) burned_cells += 1;
+        else if (cell.fire_state === FIRE_STATE.FIREBREAK) firebreak_cells += 1;
+        else unburned_cells += 1;
+
+        if (
+          cell.fire_state === FIRE_STATE.UNBURNED &&
+          ((cell.risk_score ?? 0) >= 0.6 ||
+            cell.risk_category === RISK_CATEGORY.HIGH ||
+            cell.risk_category === RISK_CATEGORY.CRITICAL)
+        ) {
+          high_risk_cells += 1;
+        }
+      }
+    }
+  }
+
+  const active_units = Array.isArray(agents)
+    ? agents.filter((a) => a.status === 'engaged' || a.status === 'en_route').length
+    : 0;
+
   return {
-    label: `(${x}, ${y})`,
+    unburned_cells: existingStats?.unburned_cells ?? unburned_cells,
+    burning_cells: existingStats?.burning_cells ?? burning_cells,
+    burned_cells: existingStats?.burned_cells ?? burned_cells,
+    firebreak_cells: existingStats?.firebreak_cells ?? firebreak_cells,
+    burning_area_ha:
+      existingStats?.burning_area_ha ?? burning_cells * CELL_AREA_HECTARES,
+    burned_area_ha:
+      existingStats?.burned_area_ha ?? burned_cells * CELL_AREA_HECTARES,
+    high_risk_cells: existingStats?.high_risk_cells ?? high_risk_cells,
+    high_risk_area_ha:
+      (existingStats?.high_risk_cells ?? high_risk_cells) * CELL_AREA_HECTARES,
+    containment_pct: existingStats?.containment_pct ?? 0,
+    active_units: existingStats?.active_units ?? active_units,
+    timestep_minutes: existingStats?.timestep_minutes ?? TIMESTEP_MINUTES,
+  };
+}
+
+/**
+ * Compute cell-to-cell diff (changed_cells) between two 64×64 grids.
+ * Used only by static demo fixture playback to mirror backend delta semantics.
+ */
+export function diffCellGrids(prevGrid, nextGrid) {
+  const changed = [];
+  if (!prevGrid || !nextGrid) return changed;
+
+  for (let r = 0; r < nextGrid.length; r += 1) {
+    for (let c = 0; c < nextGrid[r].length; c += 1) {
+      const a = prevGrid[r]?.[c];
+      const b = nextGrid[r]?.[c];
+      if (!a || !b) continue;
+      if (
+        a.fire_state !== b.fire_state ||
+        a.fire_intensity !== b.fire_intensity ||
+        a.risk_score !== b.risk_score ||
+        a.risk_category !== b.risk_category ||
+        a.predicted_probability !== b.predicted_probability
+      ) {
+        changed.push({ ...b });
+      }
+    }
+  }
+  return changed;
+}
+
+/**
+ * Convert zero-based (row, col) coordinates to sector & metric display strings.
+ */
+export function formatCellCoordinates(row, col, cellSizeMeters = 100) {
+  const sectorCol = Math.floor(col / 16);
+  const sectorRow = Math.floor(row / 16);
+  const colLabel = String.fromCharCode(65 + sectorCol); // A-D
+  const eastingM = col * cellSizeMeters;
+  const northingM = row * cellSizeMeters;
+  return {
+    label: `R${row} · C${col}`,
+    shortLabel: `(${row}, ${col})`,
     sector: `${colLabel}${sectorRow + 1}`,
     eastingM,
     northingM,
@@ -169,11 +262,37 @@ export function formatCellCoordinates(x, y, cellSizeMeters = 100) {
 }
 
 /**
- * Convert numeric risk score (0..1) into discrete level string.
+ * Normalize a backend agent payload conservatively without fabricating fields.
  */
-export function classifyRiskScore(score) {
-  if (score >= 0.8) return 'critical';
-  if (score >= 0.6) return 'high';
-  if (score >= 0.35) return 'moderate';
-  return 'low';
+export function normalizeAgent(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const posRow = raw.position?.row ?? raw.row ?? 0;
+  const posCol = raw.position?.col ?? raw.col ?? 0;
+  const targetRow = raw.target_position?.row ?? raw.target_row;
+  const targetCol = raw.target_position?.col ?? raw.target_col;
+
+  return {
+    id: String(raw.id ?? raw.agent_id ?? ''),
+    callsign: raw.callsign ?? String(raw.id ?? 'UNIT'),
+    type: raw.type ?? 'ground_crew',
+    position: { row: Number(posRow), col: Number(posCol) },
+    target_position:
+      Number.isFinite(targetRow) && Number.isFinite(targetCol)
+        ? { row: Number(targetRow), col: Number(targetCol) }
+        : null,
+    status: raw.status ?? 'available',
+    capacity: Number.isFinite(raw.capacity) ? raw.capacity : 0,
+    assigned_task: raw.assigned_task ?? 'Unassigned',
+  };
+}
+
+/**
+ * Normalize Contract v1 status string safely.
+ */
+export function normalizeStatus(rawStatus) {
+  const val = String(rawStatus ?? SIMULATION_STATUS.IDLE).toLowerCase();
+  if (val === 'complete' || val === 'completed') return SIMULATION_STATUS.COMPLETED;
+  if (val === 'running') return SIMULATION_STATUS.RUNNING;
+  if (val === 'paused') return SIMULATION_STATUS.PAUSED;
+  return SIMULATION_STATUS.IDLE;
 }

@@ -1,15 +1,16 @@
 import { ArrowUpRight } from 'lucide-react';
 import { Panel } from '../common/Panel';
 import { TwinCanvas } from '../twin/TwinCanvas';
+import { TIMESTEP_MINUTES } from '../../constants/grid';
 
-/**
- * Compact live overview of the 64×64 grid inside the Command Centre.
- */
-export function TwinMiniPreview({ simState, onOpenDigitalTwin }) {
+export function TwinMiniPreview({ simState, agents = [], onOpenDigitalTwin }) {
+  const step = simState?.current_step ?? 0;
+  const elapsed = simState?.elapsed_minutes ?? step * TIMESTEP_MINUTES;
+
   return (
     <Panel
       title="Sector Grid Snapshot"
-      subtitle={`64×64 · 100m/cell · Step ${simState?.stepIndex ?? 0} (T+${simState?.simTimeMinutes ?? 0}m)`}
+      subtitle={`64×64 · 100m/cell · Step ${step} (T+${elapsed}m)`}
       action={
         <button
           type="button"
@@ -23,7 +24,8 @@ export function TwinMiniPreview({ simState, onOpenDigitalTwin }) {
     >
       <div className="max-w-[360px] mx-auto">
         <TwinCanvas
-          simState={simState}
+          cells={simState?.cells}
+          agents={agents}
           showPrediction
           showUnits
           isMini
@@ -31,7 +33,7 @@ export function TwinMiniPreview({ simState, onOpenDigitalTwin }) {
       </div>
       <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[10px] text-slate-400 font-mono">
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm bg-[#ef4444]" /> Fire
+          <span className="w-2.5 h-2.5 rounded-sm bg-[#dc2626]" /> Burning
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-sm bg-orange-500/60 border border-orange-400" /> Predicted
@@ -43,7 +45,7 @@ export function TwinMiniPreview({ simState, onOpenDigitalTwin }) {
           <span className="w-2.5 h-2.5 rounded-sm bg-[#d4af37]" /> Firebreak
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-sm bg-[#1fa958]" /> Safe Zone
+          <span className="w-2.5 h-2.5 rounded-sm bg-[#1c4668]" /> Water
         </span>
       </div>
     </Panel>

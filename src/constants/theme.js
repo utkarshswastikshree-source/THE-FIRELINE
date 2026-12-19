@@ -1,4 +1,4 @@
-import { CELL_STATE } from './grid';
+import { FIRE_STATE, RISK_CATEGORY } from './grid';
 
 /**
  * Pure color palette consumed by src/canvas/gridRenderer.js.
@@ -10,24 +10,21 @@ export const CANVAS_PALETTE = Object.freeze({
   majorGridLine: 'rgba(148, 163, 184, 0.28)',
   hoverStroke: '#f8fafc',
   selectedStroke: '#facc15',
-  predictedFill: 'rgba(251, 146, 60, 0.42)',
+  pendingFirebreakFill: 'rgba(250, 204, 21, 0.32)',
+  pendingFirebreakStroke: 'rgba(250, 204, 21, 0.95)',
   predictedBorder: 'rgba(249, 115, 22, 0.92)',
-  fireCore: '#ff7b29',
-  fireRim: '#dc2626',
-  cells: {
-    [CELL_STATE.UNBURNED_SPARSE]: '#1f3327',
-    [CELL_STATE.VEGETATION]: '#194d34',
-    [CELL_STATE.ACTIVE_FIRE]: '#ef4444',
-    [CELL_STATE.BURNED]: '#332826',
-    [CELL_STATE.FIREBREAK]: '#d4af37',
-    [CELL_STATE.WATER]: '#1c4668',
-    [CELL_STATE.SAFE_ZONE]: '#1fa958',
+  fireCore: '#ff8a3d',
+  fireStates: {
+    [FIRE_STATE.UNBURNED]: '#194d34',
+    [FIRE_STATE.BURNING]: '#dc2626',
+    [FIRE_STATE.BURNED]: '#332826',
+    [FIRE_STATE.FIREBREAK]: '#d4af37',
   },
   riskOverlays: {
-    low: 'rgba(34, 197, 94, 0.0)',
-    moderate: 'rgba(234, 179, 8, 0.16)',
-    high: 'rgba(249, 115, 22, 0.28)',
-    critical: 'rgba(239, 68, 68, 0.36)',
+    [RISK_CATEGORY.LOW]: 'rgba(34, 197, 94, 0.0)',
+    [RISK_CATEGORY.MEDIUM]: 'rgba(234, 179, 8, 0.22)',
+    [RISK_CATEGORY.HIGH]: 'rgba(249, 115, 22, 0.34)',
+    [RISK_CATEGORY.CRITICAL]: 'rgba(239, 68, 68, 0.44)',
   },
 });
 

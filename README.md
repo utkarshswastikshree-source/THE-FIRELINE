@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Copy `.env.example` to `.env` and configure the Python FastAPI backend URL:
+Configure the FastAPI backend URL in `.env` (see [.env.example](.env.example)):
 
 ```env
 VITE_API_BASE_URL=http://localhost:8000
@@ -19,47 +19,31 @@ VITE_API_TIMEOUT_MS=4000
 VITE_FORCE_DEMO_MODE=false
 ```
 
-When the FastAPI backend is unreachable, the app automatically falls back to **explicitly labeled static Demo Mode** fixtures (`src/demo/*`). No fire physics, spread prediction models, or optimisation algorithms are implemented inside the frontend.
+- **Frontend (Vite):** `http://localhost:5173`
+- **Backend (FastAPI):** `http://localhost:8000`
 
-## Architecture
+## Contract v1 Integration
 
-```
-src/
-├── constants/      # 64×64 grid spec, cell state codes, navigation, canvas palette
-├── types/          # Shared JSDoc schemas & pure metric aggregation helpers
-├── demo/           # Static demo fixtures (clearly separated from services)
-├── services/       # FastAPI integration layer + demo fallback
-│   ├── apiClient.js
-│   ├── simulationService.js
-│   ├── scenarioService.js
-│   └── resourceService.js
-├── hooks/          # Backend health status & simulation state controller
-├── canvas/         # Pure HTML Canvas rendering engine (decoupled from simulation)
-├── components/     # Modular reusable UI components (layout, common, twin, command, scenarios, analytics)
-└── pages/          # 5 primary views
-```
+All five screens share a single React context (`src/context/FirelineContext.jsx`):
 
-## Main Navigation
+- **Grid:** `64×64`, each cell `100m × 100m`, zero-based `row`, `col`
+- **Cell properties:** `elevation` (m), `slope` (°), `vegetation_density` (0–1), `moisture` (0–1), `fire_intensity` (0–1), `fire_state` (`unburned`, `burning`, `burned`, `firebreak`)
+- **Simulation:** 10-minute timestep; status `idle`, `running`, `paused`, `completed`; tracks `simulation_id`, `current_step`, `elapsed_minutes`, and `statistics`
+- **Delta updates:** Initial full grid load; subsequent steps merge `changed_cells` by `(row, col)` without replacing unaffected rows
+- **Risk:** Score `0–1`; categories `low`, `medium`, `high`, `critical`
+- **Units/Agents:** `id`, `type`, `position` (`{ row, col }`), `status`, `capacity`, `assigned_task`
 
-1. **Command Centre** — Operational dashboard (active fire zones, burned area, high-risk regions, available units, environment, runtime & backend status).
-2. **Digital Twin** — Interactive 64×64 HTML Canvas (100m × 100m cells = 40.96 km²), start/pause/reset/step controls, timeline scrubber, zoom, grid toggle, predicted spread overlay, risk heat overlay, firebreak brush, unit markers, cell inspector.
-3. **Risk Intelligence** — Sector risk drivers, adaptation signals, and tactical quadrant table (integration shell for Member 2 & Member 4).
-4. **Response Laboratory** — Side-by-side counterfactual comparison of Baseline, Manual, and Optimised strategies.
-5. **Mission Analytics** — Recharts analytics suite (integration shell for Member 2).
+## Services (`src/services/`)
 
-## Agreed FastAPI Contracts (Members 2, 3, 4)
+- `apiClient.js` — Base HTTP client + `GET /api/v1/health` probe (matches `{ status: "healthy", backend: "operational" }`)
+- `environmentService.js` — `GET /api/v1/environment`
+- `simulationService.js` — `POST /api/v1/simulation/start`, `GET /api/v1/simulation/state`, `POST /api/v1/simulation/step`, `POST /api/v1/simulation/pause`, `POST /api/v1/simulation/resume`, `POST /api/v1/simulation/reset`
+- `predictionService.js` — `POST /api/v1/prediction` (returns `unavailable` rather than fabricating backend AI predictions)
+- `agentService.js` — `GET /api/v1/agents`, `POST /api/v1/agents/allocate`
+- `scenarioService.js` — `POST /api/v1/scenarios/compare`
+- `resourceService.js` — Thin compatibility facade delegating to `agentService` / `predictionService`
 
-- `GET  /api/v1/health` → `{ status: "ok", version: "v1" }`
-- `GET  /api/v1/simulation/state?step=<n>` → `SimulationState` (`grid`: 64×64 matrix of `CELL_STATE` ints, `predictedSpread`: 64×64 float matrix 0..1, `riskMap`: 64×64 float matrix 0..1, `elevationMap`, `environment`, `units`, `activeZones`, `simTimeMinutes`)
-- `POST /api/v1/simulation/step` → `{ currentStep, steps }` → `SimulationState`
-- `POST /api/v1/simulation/reset` → `{ scenarioId }` → `SimulationState`
-- `POST /api/v1/simulation/firebreak` → `{ x, y }` → `SimulationState`
-- `GET  /api/v1/simulation/predict?horizonMin=15` → `{ horizonLabel, predictedSpread }`
-- `GET  /api/v1/scenarios` → `{ scenarios: ScenarioResult[] }`
-- `POST /api/v1/scenarios/compare` → `{ scenarioIds }` → `{ scenarios: ScenarioResult[] }`
-- `GET  /api/v1/resources/units` → `{ units: FireUnit[] }`
-- `GET  /api/v1/analytics/risk` → risk drivers, sector breakdown, adaptation signals
-- `GET  /api/v1/analytics/mission` → spread timeline, resource allocation, risk distribution, KPIs
+## Current Backend Status (verified against `team/main:backend/app/main.py`)
 
-Canonical cell state codes (`src/constants/grid.js`):
-`0` Sparse Fuel, `1` Dense Vegetation, `2` Active Fire, `3` Burned, `4` Firebreak, `5` Water Body, `6` Protected Safe Zone.
+- **Implemented:** `GET /`, `GET /api/v1/health`
+- **Pending backend implementation:** All Contract v1 routes above, `contracts/` schema directory, confirmed firebreak submission endpoint, and `CORSMiddleware` allowing `http://localhost:5173`.

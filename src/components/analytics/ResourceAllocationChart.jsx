@@ -22,7 +22,10 @@ function TooltipBox({ active, payload, label }) {
       {payload.map((entry) => (
         <div key={entry.dataKey} className="flex items-center justify-between gap-4 py-0.5">
           <span style={{ color: entry.color }}>{entry.name}</span>
-          <span className="text-slate-100 tabular-nums">{entry.value}%</span>
+          <span className="text-slate-100 tabular-nums">
+            {entry.value}
+            {entry.dataKey === 'travel_distance_km' ? ' km' : '%'}
+          </span>
         </div>
       ))}
     </div>
@@ -31,16 +34,17 @@ function TooltipBox({ active, payload, label }) {
 
 export function ResourceAllocationChart({ data = [] }) {
   return (
-    <Panel title="Fleet Utilization by Asset Type" subtitle="Integration slot for Member 2 resource analytics">
+    <Panel title="Fleet Utilization & Travel Distance" subtitle="Contract v1 resource analytics per asset type">
       <div className="h-[260px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} layout="vertical" margin={{ top: 8, right: 20, left: 20, bottom: 4 }}>
             <CartesianGrid strokeDasharray="3 3" stroke={CHART_COLORS.grid} horizontal={false} />
-            <XAxis type="number" domain={[0, 100]} stroke={CHART_COLORS.axis} tick={{ fontSize: 11, fill: '#94a3b8' }} unit="%" />
+            <XAxis type="number" stroke={CHART_COLORS.axis} tick={{ fontSize: 11, fill: '#94a3b8' }} />
             <YAxis type="category" dataKey="type" stroke={CHART_COLORS.axis} tick={{ fontSize: 11, fill: '#cbd5e1' }} width={92} />
             <Tooltip content={<TooltipBox />} />
             <Legend wrapperStyle={{ fontSize: '11px' }} />
-            <Bar dataKey="utilizationPct" name="Utilization" fill={CHART_COLORS.info} radius={[0, 3, 3, 0]} barSize={18} />
+            <Bar dataKey="utilization_pct" name="Utilization (%)" fill={CHART_COLORS.info} radius={[0, 3, 3, 0]} barSize={12} />
+            <Bar dataKey="travel_distance_km" name="Travel (km)" fill={CHART_COLORS.orange} radius={[0, 3, 3, 0]} barSize={12} />
           </BarChart>
         </ResponsiveContainer>
       </div>

@@ -1,6 +1,7 @@
 /**
- * Canonical 64×64 spatial grid constants shared across
- * Member 1 (Frontend), Member 2 (Analytics), Member 3 (Backend), and Member 4 (AI Agents).
+ * Canonical Contract v1 64×64 spatial grid & wildfire state constants.
+ * Coordinates: zero-based { row, col } where row ∈ [0..63], col ∈ [0..63].
+ * Note: Update immediately if team's contracts/ directory defines revised enum values.
  */
 export const GRID_SIZE = 64;
 export const CELL_SIZE_METERS = 100;
@@ -9,77 +10,75 @@ export const TOTAL_CELLS = GRID_SIZE * GRID_SIZE; // 4096 cells
 export const TOTAL_AREA_HECTARES = TOTAL_CELLS * CELL_AREA_HECTARES; // 4096 ha (40.96 km²)
 export const SECTOR_EXTENT_KM = (GRID_SIZE * CELL_SIZE_METERS) / 1000; // 6.4 km
 
+/** Contract v1 simulation timestep duration (minutes). */
+export const TIMESTEP_MINUTES = 10;
+
 /**
- * Discrete cell state codes stored in the 64×64 grid matrix.
- * Must match Python FastAPI backend serialization format.
+ * Contract v1 canonical fire states.
  */
-export const CELL_STATE = Object.freeze({
-  UNBURNED_SPARSE: 0, // Low-density scrub / grassland
-  VEGETATION: 1,      // Dense forest / canopy fuel
-  ACTIVE_FIRE: 2,     // Actively burning cell
-  BURNED: 3,          // Post-burn / extinguished ash
-  FIREBREAK: 4,       // Constructed / natural containment line
-  WATER: 5,           // Water body / non-burnable safe zone
-  SAFE_ZONE: 6,       // Protected infrastructure / cleared refuge
+export const FIRE_STATE = Object.freeze({
+  UNBURNED: 'unburned',
+  BURNING: 'burning',
+  BURNED: 'burned',
+  FIREBREAK: 'firebreak',
 });
 
-export const CELL_STATE_META = Object.freeze({
-  [CELL_STATE.UNBURNED_SPARSE]: {
-    label: 'Sparse Fuel',
-    shortLabel: 'Sparse',
-    description: 'Grassland and low scrub fuel bed',
-    color: '#233529',
+/**
+ * Contract v1 simulation lifecycle statuses.
+ */
+export const SIMULATION_STATUS = Object.freeze({
+  IDLE: 'idle',
+  RUNNING: 'running',
+  PAUSED: 'paused',
+  COMPLETED: 'completed',
+});
+
+/**
+ * Contract v1 risk categories (score 0..1).
+ */
+export const RISK_CATEGORY = Object.freeze({
+  LOW: 'low',
+  MEDIUM: 'medium',
+  HIGH: 'high',
+  CRITICAL: 'critical',
+});
+
+export const FIRE_STATE_META = Object.freeze({
+  [FIRE_STATE.UNBURNED]: {
+    label: 'Unburned',
+    shortLabel: 'Unburned',
+    description: 'Fuel bed not yet ignited (shaded by vegetation density)',
+    color: '#1b4a34',
     badgeClass: 'bg-emerald-950 text-emerald-300 border-emerald-800/70',
   },
-  [CELL_STATE.VEGETATION]: {
-    label: 'Dense Vegetation',
-    shortLabel: 'Vegetation',
-    description: 'High-load canopy and conifer fuel',
-    color: '#1b4a34',
-    badgeClass: 'bg-emerald-900/70 text-emerald-200 border-emerald-700/70',
-  },
-  [CELL_STATE.ACTIVE_FIRE]: {
-    label: 'Active Fire',
-    shortLabel: 'Active Fire',
-    description: 'Actively flaming front cell',
+  [FIRE_STATE.BURNING]: {
+    label: 'Burning',
+    shortLabel: 'Burning',
+    description: 'Actively burning cell (scaled by fire intensity)',
     color: '#ef4444',
     badgeClass: 'bg-red-950 text-red-300 border-red-700/80',
   },
-  [CELL_STATE.BURNED]: {
-    label: 'Burned Area',
+  [FIRE_STATE.BURNED]: {
+    label: 'Burned',
     shortLabel: 'Burned',
-    description: 'Consumed fuel / smoldering ash',
+    description: 'Consumed fuel / post-burn ash',
     color: '#3a2d2b',
     badgeClass: 'bg-stone-800 text-stone-300 border-stone-600/80',
   },
-  [CELL_STATE.FIREBREAK]: {
+  [FIRE_STATE.FIREBREAK]: {
     label: 'Firebreak',
     shortLabel: 'Firebreak',
-    description: 'Cleared containment line',
-    color: '#d9b44a',
+    description: 'Cleared containment barrier line',
+    color: '#d4af37',
     badgeClass: 'bg-amber-950 text-amber-300 border-amber-700/80',
-  },
-  [CELL_STATE.WATER]: {
-    label: 'Water Body',
-    shortLabel: 'Water',
-    description: 'Non-burnable surface water barrier',
-    color: '#1f4b6e',
-    badgeClass: 'bg-sky-950 text-sky-300 border-sky-700/70',
-  },
-  [CELL_STATE.SAFE_ZONE]: {
-    label: 'Protected Zone',
-    shortLabel: 'Safe Zone',
-    description: 'Asset or evacuation safe sector',
-    color: '#22c55e',
-    badgeClass: 'bg-green-950 text-green-300 border-green-700/80',
   },
 });
 
-export const RISK_LEVEL = Object.freeze({
-  LOW: 'low',
-  MODERATE: 'moderate',
-  HIGH: 'high',
-  CRITICAL: 'critical',
+export const RISK_CATEGORY_META = Object.freeze({
+  [RISK_CATEGORY.LOW]: { label: 'Low', variant: 'safe', color: '#22c55e' },
+  [RISK_CATEGORY.MEDIUM]: { label: 'Medium', variant: 'warning', color: '#eab308' },
+  [RISK_CATEGORY.HIGH]: { label: 'High', variant: 'orange', color: '#f97316' },
+  [RISK_CATEGORY.CRITICAL]: { label: 'Critical', variant: 'fire', color: '#ef4444' },
 });
 
 export const UNIT_TYPE = Object.freeze({

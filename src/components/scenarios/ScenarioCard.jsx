@@ -1,32 +1,23 @@
 import { StatusBadge } from '../common/StatusBadge';
 
 const CARD_THEME = {
-  baseline: {
-    border: 'border-red-900/60',
-    badge: 'fire',
-    metric: 'text-red-300',
-  },
-  manual: {
-    border: 'border-amber-900/60',
-    badge: 'warning',
-    metric: 'text-amber-300',
-  },
-  optimised: {
-    border: 'border-emerald-800/70',
-    badge: 'safe',
-    metric: 'text-emerald-300',
-  },
+  baseline: { border: 'border-red-900/60', badge: 'fire', metric: 'text-red-300' },
+  manual: { border: 'border-amber-900/60', badge: 'warning', metric: 'text-amber-300' },
+  optimised: { border: 'border-emerald-800/70', badge: 'safe', metric: 'text-emerald-300' },
 };
 
-/**
- * Individual counterfactual strategy card in the Response Laboratory.
- */
 export function ScenarioCard({ scenario, isSelected, onToggle }) {
   const theme = CARD_THEME[scenario.id] || {
     border: 'border-slate-800',
     badge: 'neutral',
     metric: 'text-slate-100',
   };
+
+  const burnedHa = scenario.burned_area_ha ?? scenario.burnedAreaHa ?? 0;
+  const protectedHa = scenario.protected_area_ha ?? scenario.protectedAreaHa ?? 0;
+  const containmentMin = scenario.containment_time_min ?? scenario.containmentTimeMin ?? 0;
+  const resources = scenario.resources_consumed ?? scenario.resourceScore ?? 0;
+  const travelKm = scenario.travel_distance_km ?? 0;
 
   return (
     <div
@@ -59,38 +50,40 @@ export function ScenarioCard({ scenario, isSelected, onToggle }) {
         <div className="p-2.5 rounded bg-[#0a0f18] border border-slate-800/80">
           <dt className="text-[10px] uppercase text-slate-500">Burned Area</dt>
           <dd className={`font-mono text-lg font-semibold mt-0.5 tabular-nums ${theme.metric}`}>
-            {scenario.burnedAreaHa} <span className="text-[10px] text-slate-400">ha</span>
+            {burnedHa} <span className="text-[10px] text-slate-400">ha</span>
           </dd>
         </div>
         <div className="p-2.5 rounded bg-[#0a0f18] border border-slate-800/80">
           <dt className="text-[10px] uppercase text-slate-500">Protected Area</dt>
           <dd className="font-mono text-lg font-semibold text-emerald-300 mt-0.5 tabular-nums">
-            {scenario.protectedAreaHa.toLocaleString()}{' '}
-            <span className="text-[10px] text-slate-400">ha</span>
+            {protectedHa.toLocaleString()} <span className="text-[10px] text-slate-400">ha</span>
           </dd>
         </div>
         <div className="p-2.5 rounded bg-[#0a0f18] border border-slate-800/80">
           <dt className="text-[10px] uppercase text-slate-500">Containment Time</dt>
           <dd className="font-mono text-base font-semibold text-slate-100 mt-0.5 tabular-nums">
-            {scenario.containmentTimeMin} <span className="text-[10px] text-slate-400">min</span>
+            {containmentMin} <span className="text-[10px] text-slate-400">min</span>
           </dd>
         </div>
         <div className="p-2.5 rounded bg-[#0a0f18] border border-slate-800/80">
-          <dt className="text-[10px] uppercase text-slate-500">Resource Index</dt>
-          <dd className="font-mono text-base font-semibold text-slate-100 mt-0.5 tabular-nums">
-            {scenario.resourceScore} <span className="text-[10px] text-slate-400">/100</span>
+          <dt className="text-[10px] uppercase text-slate-500">Resources / Travel</dt>
+          <dd className="font-mono text-sm font-semibold text-slate-100 mt-1 tabular-nums">
+            {resources} <span className="text-[10px] text-slate-500">idx</span> · {travelKm}{' '}
+            <span className="text-[10px] text-slate-500">km</span>
           </dd>
         </div>
       </dl>
 
-      <ul className="space-y-1 text-[11px] text-slate-400 pt-1">
-        {scenario.keyNotes.map((note, idx) => (
-          <li key={idx} className="flex items-start gap-2">
-            <span className="text-slate-600 mt-0.5">•</span>
-            <span>{note}</span>
-          </li>
-        ))}
-      </ul>
+      {Array.isArray(scenario.keyNotes) && scenario.keyNotes.length > 0 && (
+        <ul className="space-y-1 text-[11px] text-slate-400 pt-1">
+          {scenario.keyNotes.map((note, idx) => (
+            <li key={idx} className="flex items-start gap-2">
+              <span className="text-slate-600 mt-0.5">•</span>
+              <span>{note}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

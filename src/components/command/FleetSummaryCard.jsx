@@ -11,27 +11,45 @@ const STATUS_BADGE = {
 };
 
 /**
- * Compact operational roster of firefighting units deployed across the 64×64 grid.
+ * Operational roster of Contract v1 firefighting units/agents.
  */
-export function FleetSummaryCard({ units = [], onSelectUnit }) {
-  const readyCount = units.filter(
+export function FleetSummaryCard({ agents = [], onSelectAgent, sourceLabel = null }) {
+  const readyCount = agents.filter(
     (u) => u.status === UNIT_STATUS.AVAILABLE || u.status === UNIT_STATUS.STANDBY
   ).length;
 
   return (
     <Panel
       title="Response Fleet"
-      subtitle={`${units.length} total units · ${readyCount} available/standby`}
+      subtitle={`${agents.length} total units · ${readyCount} available/standby`}
+      action={
+        sourceLabel ? (
+          <StatusBadge
+            label={sourceLabel}
+            variant={sourceLabel === 'Backend' ? 'safe' : 'warning'}
+          />
+        ) : null
+      }
     >
       <div className="divide-y divide-slate-800/80 max-h-[280px] overflow-y-auto pr-1">
-        {units.map((unit) => {
-          const meta = UNIT_TYPE_META[unit.type] || { label: unit.type, code: 'UN', color: '#94a3b8' };
-          const badge = STATUS_BADGE[unit.status] || { label: unit.status, variant: 'neutral' };
+        {agents.map((unit) => {
+          const meta = UNIT_TYPE_META[unit.type] || {
+            label: unit.type,
+            code: 'UN',
+            color: '#94a3b8',
+          };
+          const badge = STATUS_BADGE[unit.status] || {
+            label: unit.status,
+            variant: 'neutral',
+          };
+          const row = unit.position?.row ?? 0;
+          const col = unit.position?.col ?? 0;
+
           return (
             <button
               key={unit.id}
               type="button"
-              onClick={() => onSelectUnit && onSelectUnit(unit)}
+              onClick={() => onSelectAgent && onSelectAgent(unit)}
               className="w-full py-2.5 px-1 flex items-center justify-between gap-2 text-left hover:bg-slate-800/35 rounded transition-colors"
             >
               <div className="flex items-center gap-2.5 min-w-0">
@@ -44,21 +62,21 @@ export function FleetSummaryCard({ units = [], onSelectUnit }) {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-xs font-semibold text-slate-100">
-                      {unit.callsign}
+                      {unit.callsign || unit.id}
                     </span>
                     <span className="text-[10px] font-mono text-slate-500 tabular-nums">
-                      ({unit.x}, {unit.y})
+                      (R{row}, C{col})
                     </span>
                   </div>
                   <div className="text-[11px] text-slate-400 truncate">
-                    {unit.assignment}
+                    {unit.assigned_task}
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center gap-2.5 shrink-0">
                 <div className="hidden sm:block text-right font-mono text-[10px] text-slate-400 tabular-nums">
-                  H₂O <span className="text-slate-200">{unit.waterPct}%</span>
+                  CAP <span className="text-slate-200">{unit.capacity}%</span>
                 </div>
                 <StatusBadge label={badge.label} variant={badge.variant} />
               </div>

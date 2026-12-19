@@ -1,46 +1,29 @@
 import { useState } from 'react';
 import { AppShell } from './components/layout/AppShell';
-import { useBackendStatus } from './hooks/useBackendStatus';
-import { useSimulation } from './hooks/useSimulation';
+import { FirelineProvider, useFireline } from './context/FirelineContext';
 import { CommandCentrePage } from './pages/CommandCentrePage';
 import { DigitalTwinPage } from './pages/DigitalTwinPage';
 import { RiskIntelligencePage } from './pages/RiskIntelligencePage';
 import { ResponseLabPage } from './pages/ResponseLabPage';
 import { MissionAnalyticsPage } from './pages/MissionAnalyticsPage';
 
-export default function App() {
+function FirelineAppShell() {
   const [activeView, setActiveView] = useState('command-centre');
-  const { backendStatus, isDemoMode, checkConnection } = useBackendStatus();
-  const sim = useSimulation({ isDemoMode });
+  const { backendStatus, checkConnection, simState, isLoading } = useFireline();
 
   const renderPage = () => {
     switch (activeView) {
       case 'digital-twin':
-        return <DigitalTwinPage sim={sim} isDemoMode={isDemoMode} />;
+        return <DigitalTwinPage />;
       case 'risk-intelligence':
-        return (
-          <RiskIntelligencePage
-            isDemoMode={isDemoMode}
-            onNavigate={setActiveView}
-          />
-        );
+        return <RiskIntelligencePage onNavigate={setActiveView} />;
       case 'response-lab':
-        return <ResponseLabPage isDemoMode={isDemoMode} />;
+        return <ResponseLabPage />;
       case 'mission-analytics':
-        return <MissionAnalyticsPage isDemoMode={isDemoMode} />;
+        return <MissionAnalyticsPage />;
       case 'command-centre':
       default:
-        return (
-          <CommandCentrePage
-            simState={sim.simState}
-            metrics={sim.metrics}
-            isPlaying={sim.isPlaying}
-            isDemoMode={isDemoMode}
-            backendStatus={backendStatus}
-            onNavigate={setActiveView}
-            onFocusCell={(cell) => sim.setSelectedCell(cell)}
-          />
-        );
+        return <CommandCentrePage onNavigate={setActiveView} />;
     }
   };
 
@@ -50,16 +33,23 @@ export default function App() {
       onSelectView={setActiveView}
       backendStatus={backendStatus}
       onRetryConnection={checkConnection}
-      simState={sim.simState}
-      isPlaying={sim.isPlaying}
+      simState={simState}
     >
-      {sim.isLoading && !sim.simState ? (
+      {isLoading && !simState ? (
         <div className="h-full flex items-center justify-center text-xs font-mono text-slate-400">
-          Initializing THE FIRELINE command shell…
+          Initializing THE FIRELINE Contract v1 workspace…
         </div>
       ) : (
         renderPage()
       )}
     </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <FirelineProvider>
+      <FirelineAppShell />
+    </FirelineProvider>
   );
 }

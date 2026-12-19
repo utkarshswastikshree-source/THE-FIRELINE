@@ -12,13 +12,14 @@ import {
 import { formatCellCoordinates } from '../../types/schemas';
 
 /**
- * Toolbar for zoom, grid toggle, overlays, firebreak annotation brush, and live coordinate readout.
+ * Toolbar for zoom, pan-reset, grid toggle, overlays, firebreak staging UI,
+ * and zero-based (row, col) coordinate readout.
  */
 export function CanvasToolbar({
   zoom,
   onZoomIn,
   onZoomOut,
-  onResetZoom,
+  onResetView,
   showGrid,
   onToggleGrid,
   showPrediction,
@@ -29,18 +30,25 @@ export function CanvasToolbar({
   onToggleUnits,
   showLabels,
   onToggleLabels,
-  firebreakBrush,
-  onToggleFirebreakBrush,
+  firebreakMode,
+  onToggleFirebreakMode,
+  pendingFirebreakCount = 0,
   hoveredCell,
   selectedCell,
   cellSizeMeters = 100,
 }) {
   const activeCoord = hoveredCell || selectedCell;
   const formatted = activeCoord
-    ? formatCellCoordinates(activeCoord.x, activeCoord.y, cellSizeMeters)
+    ? formatCellCoordinates(activeCoord.row, activeCoord.col, cellSizeMeters)
     : null;
 
-  const ToggleBtn = ({ active, onClick, icon: Icon, label, activeClass = 'bg-orange-950/70 border-orange-700/80 text-orange-200' }) => (
+  const ToggleBtn = ({
+    active,
+    onClick,
+    icon: Icon,
+    label,
+    activeClass = 'bg-orange-950/70 border-orange-700/80 text-orange-200',
+  }) => (
     <button
       type="button"
       onClick={onClick}
@@ -57,7 +65,6 @@ export function CanvasToolbar({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2 border-b border-slate-800/80 bg-[#0d1320]">
-      {/* Layer toggles */}
       <div className="flex flex-wrap items-center gap-1.5">
         <ToggleBtn active={showGrid} onClick={onToggleGrid} icon={Grid3X3} label="Grid" activeClass="bg-slate-700/60 border-slate-500 text-slate-100" />
         <ToggleBtn active={showPrediction} onClick={onTogglePrediction} icon={Layers} label="Predicted" />
@@ -65,15 +72,14 @@ export function CanvasToolbar({
         <ToggleBtn active={showUnits} onClick={onToggleUnits} icon={Users} label="Units" activeClass="bg-sky-950/70 border-sky-700/70 text-sky-200" />
         <ToggleBtn active={showLabels} onClick={onToggleLabels} icon={Tag} label="Labels" activeClass="bg-slate-700/60 border-slate-500 text-slate-100" />
         <ToggleBtn
-          active={firebreakBrush}
-          onClick={onToggleFirebreakBrush}
+          active={firebreakMode}
+          onClick={onToggleFirebreakMode}
           icon={Shield}
-          label="Firebreak Brush"
+          label={pendingFirebreakCount > 0 ? `Firebreak (${pendingFirebreakCount})` : 'Firebreak Select'}
           activeClass="bg-amber-950/70 border-amber-600/80 text-amber-200"
         />
       </div>
 
-      {/* Coords + Zoom */}
       <div className="flex items-center gap-2.5">
         <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded border border-slate-800 bg-[#0a0f18] font-mono text-[11px] text-slate-300 tabular-nums">
           {formatted ? (
@@ -112,10 +118,10 @@ export function CanvasToolbar({
           </button>
           <button
             type="button"
-            onClick={onResetZoom}
+            onClick={onResetView}
             className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded border-l border-slate-800 ml-0.5"
-            title="Reset zoom (100%)"
-            aria-label="Reset zoom"
+            title="Reset zoom and pan"
+            aria-label="Reset zoom and pan"
           >
             <Maximize2 className="w-3 h-3" />
           </button>

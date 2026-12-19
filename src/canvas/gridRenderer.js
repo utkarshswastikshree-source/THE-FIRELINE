@@ -1,20 +1,52 @@
-import { CELL_STATE, GRID_SIZE, UNIT_TYPE_META } from '../constants/grid';
+import { FIRE_STATE, GRID_SIZE, UNIT_TYPE_META } from '../constants/grid';
 import { CANVAS_PALETTE } from '../constants/theme';
+import { classifyRiskScore } from '../types/schemas';
 
 /**
- * Pure HTML Canvas rendering engine for the 64×64 Digital Twin grid.
+ * Interpolate vegetation canopy color from sparse scrub to dense conifer
+ * using Contract v1 `vegetation_density` (0..1) and `moisture` (0..1).
+ */
+function getUnburnedFill(cell) {
+  const veg = Math.max(0, Math.min(1, cell.vegetation_density ?? 0.4));
+  const moisture = Math.max(0, Math.min(1, cell.moisture ?? 0.25));
+
+  // Water / saturated non-burnable surface
+  if (veg === 0 && moisture >= 0.95) {
+    return '#1c4668';
+  }
+  // Bare cleared / low-fuel ground
+  if (veg <= 0.08) {
+    return '#2c362e';
+  }
+  // Blend dark olive scrub -> deep conifer emerald by vegetation_density
+  const r = Math.round(35 - veg * 12);
+  const g = Math.round(52 + veg * 32);
+  const b = Math.round(41 + veg * 12);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+/**
+ * Compute active fire color & bright ember core scaled by `fire_intensity` (0..1).
+ */
+function getBurningFill(intensity = 0.7) {
+  const clamped = Math.max(0.15, Math.min(1, intensity));
+  const r = Math.round(190 + clamped * 65);
+  const g = Math.round(38 + clamped * 88);
+  const b = Math.round(20 + clamped * 16);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+/**
+ * Pure HTML Canvas rendering engine for the Contract v1 64×64 grid.
  * Zero simulation logic, zero React dependency, zero network access.
- *
- * Accepts normalized SimulationState arrays and visual layer toggles.
  */
 export function renderDigitalTwinGrid(ctx, options) {
   const {
     width,
     height,
-    grid,
-    predictedSpread = null,
-    riskMap = null,
-    units = [],
+    cells,
+    agents = [],
+    pendingFirebreaks = [],
     gridSize = GRID_SIZE,
     showGrid = true,
     showPrediction = true,
@@ -26,74 +58,94 @@ export function renderDigitalTwinGrid(ctx, options) {
     isMini = false,
   } = options;
 
-  if (!ctx || !grid || width <= 0 || height <= 0) return;
+  if (!ctx || !Array.isArray(cells) || cells.length === 0 || width <= 0 || height <= 0) return;
 
   const cellW = width / gridSize;
   const cellH = height / gridSize;
+
+  // Build quick lookup set for staged firebreak selections
+  const pendingSet = new Set(
+    pendingFirebreaks.map((p) => `${p.row},${p.col}`)
+  );
 
   // 1. Background clear
   ctx.fillStyle = CANVAS_PALETTE.background;
   ctx.fillRect(0, 0, width, height);
 
-  // 2. Base 64×64 terrain & fire state cells
-  for (let y = 0; y < gridSize; y += 1) {
-    const row = grid[y];
-    if (!row) continue;
-    const py = y * cellH;
+  // 2. Contract v1 64×64 cells
+  for (let row = 0; row < gridSize; row += 1) {
+    const rowArr = cells[row];
+    if (!rowArr) continue;
+    const py = row * cellH;
 
-    for (let x = 0; x < gridSize; x += 1) {
-      const state = row[x];
-      const px = x * cellW;
+    for (let col = 0; col < gridSize; col += 1) {
+      const cell = rowArr[col];
+      if (!cell) continue;
+      const px = col * cellW;
 
-      ctx.fillStyle = CANVAS_PALETTE.cells[state] || CANVAS_PALETTE.background;
-      ctx.fillRect(px, py, cellW + 0.35, cellH + 0.35);
+      if (cell.fire_state === FIRE_STATE.BURNING) {
+        ctx.fillStyle = getBurningFill(cell.fire_intensity);
+        ctx.fillRect(px, py, cellW + 0.35, cellH + 0.35);
 
-      // Subtle core highlight for actively burning cells so fire fronts read crisply
-      if (state === CELL_STATE.ACTIVE_FIRE && cellW >= 4) {
-        const inset = cellW * 0.2;
-        ctx.fillStyle = CANVAS_PALETTE.fireCore;
-        ctx.fillRect(px + inset, py + inset, cellW - inset * 2, cellH - inset * 2);
+        if (cellW >= 4 && (cell.fire_intensity ?? 0) >= 0.5) {
+          const inset = cellW * (0.28 - (cell.fire_intensity - 0.5) * 0.2);
+          ctx.fillStyle = CANVAS_PALETTE.fireCore;
+          ctx.fillRect(px + inset, py + inset, cellW - inset * 2, cellH - inset * 2);
+        }
+      } else if (cell.fire_state === FIRE_STATE.BURNED) {
+        ctx.fillStyle = CANVAS_PALETTE.fireStates[FIRE_STATE.BURNED];
+        ctx.fillRect(px, py, cellW + 0.35, cellH + 0.35);
+      } else if (cell.fire_state === FIRE_STATE.FIREBREAK) {
+        ctx.fillStyle = CANVAS_PALETTE.fireStates[FIRE_STATE.FIREBREAK];
+        ctx.fillRect(px, py, cellW + 0.35, cellH + 0.35);
+      } else {
+        ctx.fillStyle = getUnburnedFill(cell);
+        ctx.fillRect(px, py, cellW + 0.35, cellH + 0.35);
       }
 
-      // Optional risk heat overlay
+      // Risk heatmap overlay (Contract v1: low | medium | high | critical)
       if (
         showRiskOverlay &&
-        riskMap &&
-        state !== CELL_STATE.ACTIVE_FIRE &&
-        state !== CELL_STATE.BURNED &&
-        state !== CELL_STATE.WATER
+        cell.fire_state === FIRE_STATE.UNBURNED &&
+        (cell.risk_score !== undefined || cell.risk_category)
       ) {
-        const risk = riskMap[y]?.[x] ?? 0;
-        if (risk >= 0.8) {
-          ctx.fillStyle = CANVAS_PALETTE.riskOverlays.critical;
-          ctx.fillRect(px, py, cellW, cellH);
-        } else if (risk >= 0.6) {
-          ctx.fillStyle = CANVAS_PALETTE.riskOverlays.high;
-          ctx.fillRect(px, py, cellW, cellH);
-        } else if (risk >= 0.35) {
-          ctx.fillStyle = CANVAS_PALETTE.riskOverlays.moderate;
+        const category = cell.risk_category || classifyRiskScore(cell.risk_score ?? 0);
+        const overlay = CANVAS_PALETTE.riskOverlays[category];
+        if (overlay && category !== 'low') {
+          ctx.fillStyle = overlay;
           ctx.fillRect(px, py, cellW, cellH);
         }
       }
 
-      // Optional predicted spread overlay (from Member 4 / demo fixture)
-      if (showPrediction && predictedSpread) {
-        const prob = predictedSpread[y]?.[x] ?? 0;
-        if (prob > 0.2 && state !== CELL_STATE.ACTIVE_FIRE && state !== CELL_STATE.BURNED) {
-          ctx.fillStyle = `rgba(249, 115, 22, ${Math.min(0.62, prob * 0.58).toFixed(2)})`;
-          ctx.fillRect(px, py, cellW, cellH);
+      // Predicted fire spread overlay (only when backend/demo provides probability)
+      if (
+        showPrediction &&
+        cell.fire_state === FIRE_STATE.UNBURNED &&
+        (cell.predicted_probability ?? 0) > 0.2
+      ) {
+        const prob = cell.predicted_probability;
+        ctx.fillStyle = `rgba(249, 115, 22, ${Math.min(0.62, prob * 0.58).toFixed(2)})`;
+        ctx.fillRect(px, py, cellW, cellH);
 
-          if (!isMini && cellW >= 6) {
-            ctx.strokeStyle = CANVAS_PALETTE.predictedBorder;
-            ctx.lineWidth = 0.75;
-            ctx.strokeRect(px + 0.5, py + 0.5, cellW - 1, cellH - 1);
-          }
+        if (!isMini && cellW >= 6) {
+          ctx.strokeStyle = CANVAS_PALETTE.predictedBorder;
+          ctx.lineWidth = 0.75;
+          ctx.strokeRect(px + 0.5, py + 0.5, cellW - 1, cellH - 1);
         }
+      }
+
+      // Staged (pending) firebreak selection marker
+      if (!isMini && pendingSet.has(`${row},${col}`)) {
+        ctx.fillStyle = CANVAS_PALETTE.pendingFirebreakFill;
+        ctx.fillRect(px, py, cellW, cellH);
+        ctx.strokeStyle = CANVAS_PALETTE.pendingFirebreakStroke;
+        ctx.lineWidth = 1.25;
+        ctx.strokeRect(px + 0.5, py + 0.5, cellW - 1, cellH - 1);
       }
     }
   }
 
-  // 3. Grid lines (minor 100m cells + major 16-cell / 1.6km tactical sectors)
+  // 3. Gridlines (minor 100m cells + major 16-cell / 1.6km tactical sectors)
   if (showGrid && !isMini) {
     ctx.beginPath();
     ctx.strokeStyle = CANVAS_PALETTE.gridLine;
@@ -108,7 +160,6 @@ export function renderDigitalTwinGrid(ctx, options) {
     }
     ctx.stroke();
 
-    // Sector major lines (4×4 sectors: A1..D4)
     ctx.beginPath();
     ctx.strokeStyle = CANVAS_PALETTE.majorGridLine;
     ctx.lineWidth = 1;
@@ -122,7 +173,6 @@ export function renderDigitalTwinGrid(ctx, options) {
     }
     ctx.stroke();
 
-    // Subtle sector corner tags (A1..D4)
     if (cellW >= 6.5) {
       ctx.fillStyle = 'rgba(203, 213, 225, 0.45)';
       ctx.font = '600 10px "JetBrains Mono", monospace';
@@ -136,7 +186,6 @@ export function renderDigitalTwinGrid(ctx, options) {
       }
     }
   } else if (isMini) {
-    // Minimal sector crosshairs on Command Centre preview
     ctx.beginPath();
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
     ctx.lineWidth = 0.75;
@@ -149,18 +198,19 @@ export function renderDigitalTwinGrid(ctx, options) {
     ctx.stroke();
   }
 
-  // 4. Firefighting units layer
-  if (showUnits && Array.isArray(units) && units.length > 0) {
-    for (const unit of units) {
-      const cx = (unit.x + 0.5) * cellW;
-      const cy = (unit.y + 0.5) * cellH;
+  // 4. Firefighting units / agents layer (Contract v1: position: { row, col })
+  if (showUnits && Array.isArray(agents) && agents.length > 0) {
+    for (const unit of agents) {
+      const uRow = unit.position?.row ?? 0;
+      const uCol = unit.position?.col ?? 0;
+      const cx = (uCol + 0.5) * cellW;
+      const cy = (uRow + 0.5) * cellH;
       const meta = UNIT_TYPE_META[unit.type] || { color: '#38bdf8', code: 'UN' };
       const radius = isMini ? Math.max(2.5, cellW * 0.65) : Math.max(5.5, cellW * 0.62);
 
-      // Optional faint route line to target cell
-      if (!isMini && Number.isFinite(unit.targetX) && Number.isFinite(unit.targetY)) {
-        const tx = (unit.targetX + 0.5) * cellW;
-        const ty = (unit.targetY + 0.5) * cellH;
+      if (!isMini && unit.target_position) {
+        const tx = (unit.target_position.col + 0.5) * cellW;
+        const ty = (unit.target_position.row + 0.5) * cellH;
         ctx.save();
         ctx.setLineDash([3, 3]);
         ctx.strokeStyle = `${meta.color}66`;
@@ -172,7 +222,6 @@ export function renderDigitalTwinGrid(ctx, options) {
         ctx.restore();
       }
 
-      // Marker circle with dark command border for legibility
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
       ctx.fillStyle = '#0a0f18';
@@ -181,7 +230,6 @@ export function renderDigitalTwinGrid(ctx, options) {
       ctx.strokeStyle = meta.color;
       ctx.stroke();
 
-      // Inner colored dot or short code
       if (isMini || radius < 7.5) {
         ctx.beginPath();
         ctx.arc(cx, cy, radius * 0.45, 0, Math.PI * 2);
@@ -195,7 +243,6 @@ export function renderDigitalTwinGrid(ctx, options) {
         ctx.fillText(meta.code, cx, cy + 0.5);
       }
 
-      // Optional callsign label
       if (showLabels && !isMini) {
         const label = unit.callsign || unit.id;
         ctx.font = '600 9px "JetBrains Mono", monospace';
@@ -215,25 +262,25 @@ export function renderDigitalTwinGrid(ctx, options) {
     }
   }
 
-  // 5. Selected cell highlight
+  // 5. Selected cell outline (row, col)
   if (!isMini && selectedCell) {
     ctx.strokeStyle = CANVAS_PALETTE.selectedStroke;
     ctx.lineWidth = 2;
     ctx.strokeRect(
-      selectedCell.x * cellW + 0.5,
-      selectedCell.y * cellH + 0.5,
+      selectedCell.col * cellW + 0.5,
+      selectedCell.row * cellH + 0.5,
       cellW - 1,
       cellH - 1
     );
   }
 
-  // 6. Hover crosshair outline
+  // 6. Hovered cell outline (row, col)
   if (!isMini && hoveredCell) {
     ctx.strokeStyle = CANVAS_PALETTE.hoverStroke;
     ctx.lineWidth = 1.25;
     ctx.strokeRect(
-      hoveredCell.x * cellW + 0.5,
-      hoveredCell.y * cellH + 0.5,
+      hoveredCell.col * cellW + 0.5,
+      hoveredCell.row * cellH + 0.5,
       cellW - 1,
       cellH - 1
     );

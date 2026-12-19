@@ -1,3 +1,4 @@
+import { useFireline } from '../context/FirelineContext';
 import { DemoBanner } from '../components/common/DemoBanner';
 import { Panel } from '../components/common/Panel';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -9,19 +10,58 @@ import { CanvasLegend } from '../components/twin/CanvasLegend';
 import { EnvConditionsPanel } from '../components/command/EnvConditionsPanel';
 import { FleetSummaryCard } from '../components/command/FleetSummaryCard';
 
-/**
- * View 2: Predictive Digital Twin (Member 1)
- * Interactive 64×64 HTML Canvas (100m × 100m cells) decoupled from simulation logic.
- */
-export function DigitalTwinPage({ sim, isDemoMode }) {
-  const { simState, metrics, isPlaying, error } = sim;
+export function DigitalTwinPage() {
+  const {
+    simState,
+    statistics,
+    environment,
+    agents,
+    agentsSource,
+    isPlaying,
+    actionLoading,
+    error,
+    playbackSpeed,
+    setPlaybackSpeed,
+    startSimulation,
+    pauseSimulation,
+    stepSimulation,
+    resetSimulation,
+    jumpToStep,
+    showGrid,
+    setShowGrid,
+    showPrediction,
+    setShowPrediction,
+    showRiskOverlay,
+    setShowRiskOverlay,
+    showUnits,
+    setShowUnits,
+    showLabels,
+    setShowLabels,
+    firebreakMode,
+    setFirebreakMode,
+    pendingFirebreaks,
+    clearPendingFirebreaks,
+    zoom,
+    zoomIn,
+    zoomOut,
+    pan,
+    setPan,
+    resetView,
+    hoveredCell,
+    setHoveredCell,
+    selectedCell,
+    setSelectedCell,
+    handleCellSelect,
+  } = useFireline();
+
+  const isBackendSim = simState?.dataSource === 'backend';
 
   return (
     <div className="space-y-4 max-w-[1600px] mx-auto">
-      {isDemoMode && (
+      {!isBackendSim && (
         <DemoBanner
           compact
-          message="Static demo frame playback — fire spread, predicted overlay, and unit movements are pre-authored fixtures (no physics/AI executed in browser)."
+          message="Demo Mode — 64×64 Contract v1 fixtures using 10-min timesteps & changed_cells delta merge. Drag canvas to pan, click to inspect."
         />
       )}
 
@@ -31,79 +71,91 @@ export function DigitalTwinPage({ sim, isDemoMode }) {
         </div>
       )}
 
-      {/* Playback controls */}
       <SimulationControls
         simState={simState}
         isPlaying={isPlaying}
-        playbackSpeed={sim.playbackSpeed}
-        onStart={sim.start}
-        onPause={sim.pause}
-        onStep={sim.stepForward}
-        onReset={sim.resetSimulation}
-        onSpeedChange={sim.setPlaybackSpeed}
-        onJumpToStep={sim.jumpToStep}
+        actionLoading={actionLoading}
+        playbackSpeed={playbackSpeed}
+        onStart={startSimulation}
+        onPause={pauseSimulation}
+        onStep={stepSimulation}
+        onReset={resetSimulation}
+        onSpeedChange={setPlaybackSpeed}
+        onJumpToStep={jumpToStep}
       />
 
-      {/* Main layout: Canvas + Inspector sidebar */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         <div className="xl:col-span-8 space-y-3 min-w-0">
           <div className="rounded-lg border border-slate-800/90 bg-[#111827] overflow-hidden">
             <CanvasToolbar
-              zoom={sim.zoom}
-              onZoomIn={sim.zoomIn}
-              onZoomOut={sim.zoomOut}
-              onResetZoom={sim.resetZoom}
-              showGrid={sim.showGrid}
-              onToggleGrid={() => sim.setShowGrid((v) => !v)}
-              showPrediction={sim.showPrediction}
-              onTogglePrediction={() => sim.setShowPrediction((v) => !v)}
-              showRiskOverlay={sim.showRiskOverlay}
-              onToggleRiskOverlay={() => sim.setShowRiskOverlay((v) => !v)}
-              showUnits={sim.showUnits}
-              onToggleUnits={() => sim.setShowUnits((v) => !v)}
-              showLabels={sim.showLabels}
-              onToggleLabels={() => sim.setShowLabels((v) => !v)}
-              firebreakBrush={sim.firebreakBrush}
-              onToggleFirebreakBrush={() => sim.setFirebreakBrush((v) => !v)}
-              hoveredCell={sim.hoveredCell}
-              selectedCell={sim.selectedCell}
-              cellSizeMeters={simState?.cellSizeMeters ?? 100}
+              zoom={zoom}
+              onZoomIn={zoomIn}
+              onZoomOut={zoomOut}
+              onResetView={resetView}
+              showGrid={showGrid}
+              onToggleGrid={() => setShowGrid((v) => !v)}
+              showPrediction={showPrediction}
+              onTogglePrediction={() => setShowPrediction((v) => !v)}
+              showRiskOverlay={showRiskOverlay}
+              onToggleRiskOverlay={() => setShowRiskOverlay((v) => !v)}
+              showUnits={showUnits}
+              onToggleUnits={() => setShowUnits((v) => !v)}
+              showLabels={showLabels}
+              onToggleLabels={() => setShowLabels((v) => !v)}
+              firebreakMode={firebreakMode}
+              onToggleFirebreakMode={() => setFirebreakMode((v) => !v)}
+              pendingFirebreakCount={pendingFirebreaks.length}
+              hoveredCell={hoveredCell}
+              selectedCell={selectedCell}
+              cellSizeMeters={simState?.cell_size_meters ?? 100}
             />
 
             <TwinCanvas
-              simState={simState}
-              showGrid={sim.showGrid}
-              showPrediction={sim.showPrediction}
-              showRiskOverlay={sim.showRiskOverlay}
-              showUnits={sim.showUnits}
-              showLabels={sim.showLabels}
-              zoom={sim.zoom}
-              hoveredCell={sim.hoveredCell}
-              selectedCell={sim.selectedCell}
-              onHoverCell={sim.setHoveredCell}
-              onSelectCell={sim.handleCellAction}
-              firebreakBrush={sim.firebreakBrush}
+              cells={simState?.cells}
+              agents={agents}
+              pendingFirebreaks={pendingFirebreaks}
+              gridSize={simState?.grid_size ?? 64}
+              showGrid={showGrid}
+              showPrediction={showPrediction}
+              showRiskOverlay={showRiskOverlay}
+              showUnits={showUnits}
+              showLabels={showLabels}
+              zoom={zoom}
+              pan={pan}
+              onPanChange={setPan}
+              hoveredCell={hoveredCell}
+              selectedCell={selectedCell}
+              onHoverCell={setHoveredCell}
+              onSelectCell={handleCellSelect}
+              firebreakMode={firebreakMode}
             />
 
-            {/* Bottom canvas status strip */}
             <div className="px-3.5 py-2 border-t border-slate-800/80 bg-[#0d1320] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
                 <span>
-                  Fire: <strong className="text-red-400">{metrics.activeFireHa} ha</strong>
+                  Burning: <strong className="text-red-400">{statistics.burning_cells}</strong>
                 </span>
                 <span>
-                  Burned: <strong className="text-stone-300">{metrics.burnedAreaHa} ha</strong>
+                  Burned: <strong className="text-stone-300">{statistics.burned_area_ha} ha</strong>
                 </span>
                 <span>
-                  Firebreaks: <strong className="text-amber-300">{metrics.firebreakCells} cells</strong>
+                  Firebreaks: <strong className="text-amber-300">{statistics.firebreak_cells}</strong>
                 </span>
                 <span>
-                  Containment: <strong className="text-emerald-400">{simState?.containmentPct ?? 0}%</strong>
+                  Containment: <strong className="text-emerald-400">{statistics.containment_pct}%</strong>
+                </span>
+                <span>
+                  Sync:{' '}
+                  <strong className="text-sky-300">
+                    {simState?.update_mode === 'delta'
+                      ? `Δ ${simState.last_merge_count}`
+                      : 'full'}
+                  </strong>
                 </span>
               </div>
               <StatusBadge
-                label={isDemoMode ? 'DEMO FIXTURE' : 'LIVE BACKEND'}
-                variant={isDemoMode ? 'warning' : 'safe'}
+                label={isBackendSim ? 'BACKEND LIVE' : 'DEMO FIXTURE'}
+                variant={isBackendSim ? 'safe' : 'warning'}
               />
             </div>
           </div>
@@ -111,31 +163,36 @@ export function DigitalTwinPage({ sim, isDemoMode }) {
           <CanvasLegend />
         </div>
 
-        {/* Right rail: Cell Inspector + Env + Units */}
         <div className="xl:col-span-4 space-y-4">
           <CellInspector
-            simState={simState}
-            hoveredCell={sim.hoveredCell}
-            selectedCell={sim.selectedCell}
-            firebreakBrush={sim.firebreakBrush}
+            cells={simState?.cells}
+            agents={agents}
+            cellSizeMeters={simState?.cell_size_meters ?? 100}
+            hoveredCell={hoveredCell}
+            selectedCell={selectedCell}
+            firebreakMode={firebreakMode}
+            pendingFirebreaks={pendingFirebreaks}
+            onClearPendingFirebreaks={clearPendingFirebreaks}
           />
 
           <FleetSummaryCard
-            units={simState?.units || []}
-            onSelectUnit={(unit) => {
-              sim.setSelectedCell({ x: unit.x, y: unit.y });
+            agents={agents}
+            sourceLabel={agentsSource === 'backend' ? 'Backend' : 'Demo'}
+            onSelectAgent={(unit) => {
+              if (unit.position) setSelectedCell(unit.position);
             }}
           />
 
-          <Panel title="Layer Guide" subtitle="Canvas separation contract">
+          <Panel title="Incremental Sync & Controls" subtitle="Contract v1 grid update behavior">
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Rendering lives purely inside <code className="text-slate-200 font-mono">src/canvas/gridRenderer.js</code>.
-              Toggle layers above without mutating simulation state.
-              When Member 3 &amp; Member 4 connect the FastAPI backend, this exact view switches to live matrices.
+              Initial load fetches the complete 64×64 grid. Subsequent steps merge only{' '}
+              <code className="text-slate-200 font-mono">changed_cells</code> via zero-based{' '}
+              <code className="text-slate-200 font-mono">(row, col)</code> without replacing unaffected rows.
+              Drag to pan when Firebreak Select is off.
             </p>
           </Panel>
 
-          <EnvConditionsPanel environment={simState?.environment} />
+          <EnvConditionsPanel environment={environment} />
         </div>
       </div>
     </div>

@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Activity, Clock, Droplets, ShieldCheck } from 'lucide-react';
-import { resourceService } from '../services/resourceService';
+import { Activity, Clock, Droplets, Route } from 'lucide-react';
+import { useFireline } from '../context/FirelineContext';
 import { DemoBanner } from '../components/common/DemoBanner';
 import { MetricCard } from '../components/common/MetricCard';
 import { SpreadTimelineChart } from '../components/analytics/SpreadTimelineChart';
@@ -8,75 +7,86 @@ import { ResourceAllocationChart } from '../components/analytics/ResourceAllocat
 import { RiskDistributionChart } from '../components/analytics/RiskDistributionChart';
 import { ContainmentChart } from '../components/analytics/ContainmentChart';
 
-/**
- * View 5: Mission Analytics (Integration shell for Member 2).
- */
-export function MissionAnalyticsPage({ isDemoMode }) {
-  const [analytics, setAnalytics] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    resourceService.getMissionAnalytics({ useDemo: isDemoMode }).then((res) => {
-      if (active) setAnalytics(res);
-    });
-    return () => {
-      active = false;
-    };
-  }, [isDemoMode]);
+export function MissionAnalyticsPage() {
+  const { analytics, spreadHistory, scenarios, scenariosSource, statistics } = useFireline();
 
   if (!analytics) {
     return <div className="text-xs font-mono text-slate-400 p-4">Loading mission analytics…</div>;
   }
 
+  // Prefer live accumulated history once simulation has progressed past 2 points
+  const timelineData =
+    spreadHistory.length >= 2 ? spreadHistory : analytics.spread_timeline;
+
+  const activeScenario =
+    scenarios.find((s) => s.id === 'optimised') || scenarios[0] || null;
+
+  const kpis = {
+    burned_area_ha:
+      statistics.burned_area_ha > 0
+        ? statistics.burned_area_ha
+        : activeScenario?.burned_area_ha ?? analytics.kpis.burned_area_ha,
+    containment_time_min:
+      activeScenario?.containment_time_min ?? analytics.kpis.containment_time_min,
+    resources_consumed:
+      activeScenario?.resources_consumed ?? analytics.kpis.resources_consumed,
+    travel_distance_km:
+      activeScenario?.travel_distance_km ?? analytics.kpis.travel_distance_km,
+  };
+
   return (
     <div className="space-y-4 max-w-[1600px] mx-auto">
-      {analytics.dataSource === 'demo' && (
-        <DemoBanner message="Demo Mission Analytics — Recharts scaffold wired to resourceService.getMissionAnalytics() for Member 2 backend integration." />
-      )}
+      <DemoBanner
+        message={
+          scenariosSource === 'backend'
+            ? 'Live simulation spread series combined with backend scenario KPIs. Dedicated analytics endpoint pending.'
+            : 'Demo Mission Analytics — live simulation step history merges automatically as the twin runs. Scenario & fleet charts use Demo fixtures until backend analytics endpoint is confirmed.'
+        }
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         <MetricCard
-          label="Peak Spread Rate"
-          value={analytics.kpis.peakSpreadRateHaPerHr}
-          unit="ha/hr"
-          meta="Illustrative demo peak window"
+          label="Burned Area"
+          value={kpis.burned_area_ha}
+          unit="ha"
+          meta={`Containment: ${statistics.containment_pct}%`}
           icon={Activity}
           tone="fire"
         />
         <MetricCard
-          label="Avg Unit Dispatch"
-          value={analytics.kpis.avgResponseTimeMin}
+          label="Containment Time"
+          value={kpis.containment_time_min}
           unit="min"
-          meta="From alert trigger to flank arrival"
+          meta="Scenario benchmark target"
           icon={Clock}
           tone="warning"
         />
         <MetricCard
-          label="Water Discharged"
-          value={analytics.kpis.waterDischargedKL}
-          unit="kL"
-          meta="Combined engine & aerial drops"
+          label="Resources Consumed"
+          value={kpis.resources_consumed}
+          unit="idx"
+          meta="Normalized suppression index"
           icon={Droplets}
           tone="neutral"
         />
         <MetricCard
-          label="Containment Efficiency"
-          value={analytics.kpis.containmentEfficiencyPct}
-          unit="%"
-          meta="Protected vs exposed flank ratio"
-          icon={ShieldCheck}
+          label="Travel Distance"
+          value={Number(kpis.travel_distance_km).toFixed(1)}
+          unit="km"
+          meta="Cumulative unit dispatch distance"
+          icon={Route}
           tone="safe"
         />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <SpreadTimelineChart data={analytics.spreadTimeline} />
-        <ResourceAllocationChart data={analytics.resourceAllocation} />
+        <SpreadTimelineChart data={timelineData} />
+        <ResourceAllocationChart data={analytics.resource_allocation} />
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <ContainmentChart data={analytics.spreadTimeline} />
-        <RiskDistributionChart data={analytics.riskDistribution} />
+        <ContainmentChart data={timelineData} />
+        <RiskDistributionChart data={analytics.risk_distribution} />
       </div>
     </div>
   );

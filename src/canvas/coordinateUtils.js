@@ -1,27 +1,24 @@
 import { GRID_SIZE } from '../constants/grid';
 
 /**
- * Pure projection utilities between HTML Canvas client coordinates and 64×64 grid cells.
+ * Pure projection utilities between HTML Canvas client coordinates
+ * and zero-based Contract v1 { row, col } grid cells.
  */
 export function clientPointToCell({
   clientX,
   clientY,
   rect,
   gridSize = GRID_SIZE,
-  padding = 0,
 }) {
   if (!rect || rect.width <= 0 || rect.height <= 0) return null;
-  const usableWidth = rect.width - padding * 2;
-  const usableHeight = rect.height - padding * 2;
-  if (usableWidth <= 0 || usableHeight <= 0) return null;
 
-  const localX = clientX - rect.left - padding;
-  const localY = clientY - rect.top - padding;
-  const x = Math.floor((localX / usableWidth) * gridSize);
-  const y = Math.floor((localY / usableHeight) * gridSize);
+  const localX = clientX - rect.left;
+  const localY = clientY - rect.top;
+  const col = Math.floor((localX / rect.width) * gridSize);
+  const row = Math.floor((localY / rect.height) * gridSize);
 
-  if (x < 0 || x >= gridSize || y < 0 || y >= gridSize) {
+  if (row < 0 || row >= gridSize || col < 0 || col >= gridSize) {
     return null;
   }
-  return { x, y };
+  return { row, col };
 }

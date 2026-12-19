@@ -33,7 +33,7 @@ export function ContainmentChart({ data = [] }) {
             <XAxis dataKey="minute" stroke={CHART_COLORS.axis} tick={{ fontSize: 11, fill: '#94a3b8' }} tickFormatter={(v) => `${v}m`} />
             <YAxis domain={[0, 100]} stroke={CHART_COLORS.axis} tick={{ fontSize: 11, fill: '#94a3b8' }} unit="%" />
             <Tooltip content={<TooltipBox />} />
-            <Line type="monotone" dataKey="containmentPct" name="Containment" stroke={CHART_COLORS.safe} strokeWidth={2.4} dot={{ r: 3 }} />
+            <Line type="monotone" dataKey="containment_pct" name="Containment" stroke={CHART_COLORS.safe} strokeWidth={2.4} dot={{ r: 3 }} />
           </LineChart>
         </ResponsiveContainer>
       </div>

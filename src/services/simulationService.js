@@ -1,131 +1,142 @@
-import { apiRequest } from './apiClient';
+import { API_ENDPOINTS, apiRequest } from './apiClient';
 import {
   DEMO_FRAME_COUNT,
-  getDemoSimulationFrame,
+  getDemoSimulationState,
 } from '../demo/demoGridGenerator';
+import { normalizeStatus } from '../types/schemas';
 
 /**
- * Simulation API adapter for Member 3 (Python FastAPI fire simulation)
- * and Member 4 (spread prediction overlay).
+ * Simulation lifecycle service — Contract v1.
  *
- * Endpoints:
- *   GET  /api/v1/simulation/state?step=<n>
- *   POST /api/v1/simulation/step        { currentStep, steps }
- *   POST /api/v1/simulation/reset       { scenarioId }
- *   GET  /api/v1/simulation/predict?horizonMin=<m>
- *   POST /api/v1/simulation/firebreak   { x, y }
+ * Prepared endpoints:
+ *   POST /api/v1/simulation/start
+ *   GET  /api/v1/simulation/state
+ *   POST /api/v1/simulation/step
+ *   POST /api/v1/simulation/pause
+ *   POST /api/v1/simulation/resume
+ *   POST /api/v1/simulation/reset
+ *
+ * Firebreak placement endpoint is intentionally NOT called until confirmed
+ * by the backend team.
+ *
+ * Status on team/main: pending backend implementation.
  */
 
-const localDemoState = {
-  stepIndex: 0,
-  extraFirebreaks: [],
-};
+function tagBackendState(data) {
+  return {
+    ...data,
+    status: normalizeStatus(data?.status),
+    dataSource: 'backend',
+    endpointPending: false,
+  };
+}
+
+function demoFallback(stepIndex, options = {}, err = null) {
+  const frame = getDemoSimulationState(stepIndex, options);
+  return {
+    ...frame,
+    dataSource: 'demo',
+    endpointPending: Boolean(err?.isEndpointMissing),
+    fallbackReason: err?.message || null,
+  };
+}
 
 export const simulationService = {
-  /**
-   * Fetch current simulation state matching SimulationState schema.
-   */
-  async getState({ useDemo = false, stepIndex } = {}) {
+  /** Initial load of full 64×64 grid + state. */
+  async getState({ useDemo = false, stepIndex = 0, simulationId = null } = {}) {
     if (!useDemo) {
       try {
-        const query = stepIndex !== undefined ? `?step=${stepIndex}` : '';
-        const data = await apiRequest(`/api/v1/simulation/state${query}`);
-        return { ...data, dataSource: 'live' };
-      } catch {
-        // Fallback transparently to clearly labeled demo fixture
+        const query = simulationId
+          ? `?simulation_id=${encodeURIComponent(simulationId)}`
+          : '';
+        const data = await apiRequest(`${API_ENDPOINTS.SIMULATION_STATE}${query}`);
+        return tagBackendState(data);
+      } catch (err) {
+        return demoFallback(stepIndex, { includeChangedFromPrev: false }, err);
       }
     }
-    const targetStep = stepIndex !== undefined ? stepIndex : localDemoState.stepIndex;
-    localDemoState.stepIndex = targetStep;
-    return getDemoSimulationFrame(targetStep, localDemoState.extraFirebreaks);
+    return demoFallback(stepIndex, { includeChangedFromPrev: false });
   },
 
-  /**
-   * Advance simulation by one or more discrete steps.
-   * In demo mode, advances through static pre-authored fixture frames only.
-   */
-  async step({ currentStep, steps = 1, useDemo = false } = {}) {
+  /** Start a new or idle simulation session. */
+  async start({ useDemo = false, payload = {} } = {}) {
     if (!useDemo) {
       try {
-        const data = await apiRequest('/api/v1/simulation/step', {
+        const data = await apiRequest(API_ENDPOINTS.SIMULATION_START, {
           method: 'POST',
-          body: { currentStep, steps },
+          body: payload,
         });
-        return { ...data, dataSource: 'live' };
-      } catch {
-        // Fallback to demo fixture frame
+        return tagBackendState(data);
+      } catch (err) {
+        return { ...demoFallback(0, {}, err), status: 'running' };
       }
     }
-    const base = currentStep !== undefined ? currentStep : localDemoState.stepIndex;
-    const nextStep = Math.min(DEMO_FRAME_COUNT - 1, base + steps);
-    localDemoState.stepIndex = nextStep;
-    return getDemoSimulationFrame(nextStep, localDemoState.extraFirebreaks);
+    return { ...demoFallback(0), status: 'running' };
   },
 
-  /**
-   * Reset simulation to step 0 and clear placed demo firebreaks.
-   */
-  async reset({ scenarioId = 'demo-ooty-sector-4', useDemo = false } = {}) {
+  /** Advance simulation by one 10-minute step; returns `changed_cells` delta. */
+  async step({ useDemo = false, simulationId = null, currentStep = 0 } = {}) {
     if (!useDemo) {
       try {
-        const data = await apiRequest('/api/v1/simulation/reset', {
+        const data = await apiRequest(API_ENDPOINTS.SIMULATION_STEP, {
           method: 'POST',
-          body: { scenarioId },
+          body: {
+            ...(simulationId ? { simulation_id: simulationId } : {}),
+            current_step: currentStep,
+          },
         });
-        return { ...data, dataSource: 'live' };
-      } catch {
-        // Fallback to demo fixture frame
+        return tagBackendState(data);
+      } catch (err) {
+        const nextStep = Math.min(DEMO_FRAME_COUNT - 1, currentStep + 1);
+        return demoFallback(nextStep, { includeChangedFromPrev: true }, err);
       }
     }
-    localDemoState.stepIndex = 0;
-    localDemoState.extraFirebreaks = [];
-    return getDemoSimulationFrame(0, []);
+    const nextStep = Math.min(DEMO_FRAME_COUNT - 1, currentStep + 1);
+    return demoFallback(nextStep, { includeChangedFromPrev: true });
   },
 
-  /**
-   * Place a containment firebreak annotation at cell (x, y).
-   * When live backend is connected, delegates to Member 3 physics state.
-   */
-  async toggleFirebreakCell({ x, y, currentStep, useDemo = false }) {
+  async pause({ useDemo = false, simulationId = null, currentStep = 0 } = {}) {
     if (!useDemo) {
       try {
-        const data = await apiRequest('/api/v1/simulation/firebreak', {
+        const data = await apiRequest(API_ENDPOINTS.SIMULATION_PAUSE, {
           method: 'POST',
-          body: { x, y },
+          body: simulationId ? { simulation_id: simulationId } : {},
         });
-        return { ...data, dataSource: 'live' };
-      } catch {
-        // Fallback to local visual annotation in demo mode
+        return tagBackendState(data);
+      } catch (err) {
+        return { ...demoFallback(currentStep, {}, err), status: 'paused' };
       }
     }
-
-    const idx = localDemoState.extraFirebreaks.findIndex((fb) => fb.x === x && fb.y === y);
-    if (idx >= 0) {
-      localDemoState.extraFirebreaks.splice(idx, 1);
-    } else {
-      localDemoState.extraFirebreaks.push({ x, y });
-    }
-    const step = currentStep !== undefined ? currentStep : localDemoState.stepIndex;
-    return getDemoSimulationFrame(step, localDemoState.extraFirebreaks);
+    return { ...demoFallback(currentStep), status: 'paused' };
   },
 
-  /**
-   * Fetch predicted spread probability matrix (Member 4).
-   */
-  async getPrediction({ horizonMin = 15, currentStep = 0, useDemo = false } = {}) {
+  async resume({ useDemo = false, simulationId = null, currentStep = 0 } = {}) {
     if (!useDemo) {
       try {
-        const data = await apiRequest(`/api/v1/simulation/predict?horizonMin=${horizonMin}`);
-        return { ...data, dataSource: 'live' };
-      } catch {
-        // Fallback to static fixture matrix
+        const data = await apiRequest(API_ENDPOINTS.SIMULATION_RESUME, {
+          method: 'POST',
+          body: simulationId ? { simulation_id: simulationId } : {},
+        });
+        return tagBackendState(data);
+      } catch (err) {
+        return { ...demoFallback(currentStep, {}, err), status: 'running' };
       }
     }
-    const frame = getDemoSimulationFrame(currentStep, localDemoState.extraFirebreaks);
-    return {
-      horizonLabel: `+${horizonMin} min`,
-      predictedSpread: frame.predictedSpread,
-      dataSource: 'demo',
-    };
+    return { ...demoFallback(currentStep), status: 'running' };
+  },
+
+  async reset({ useDemo = false, simulationId = null } = {}) {
+    if (!useDemo) {
+      try {
+        const data = await apiRequest(API_ENDPOINTS.SIMULATION_RESET, {
+          method: 'POST',
+          body: simulationId ? { simulation_id: simulationId } : {},
+        });
+        return tagBackendState(data);
+      } catch (err) {
+        return { ...demoFallback(0, {}, err), status: 'idle' };
+      }
+    }
+    return { ...demoFallback(0), status: 'idle' };
   },
 };

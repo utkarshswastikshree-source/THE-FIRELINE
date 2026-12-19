@@ -31,7 +31,7 @@ function TooltipBox({ active, payload, label }) {
 
 export function SpreadTimelineChart({ data = [] }) {
   return (
-    <Panel title="Fire Spread Timeline" subtitle="Active flame front vs cumulative burned hectares">
+    <Panel title="Fire Spread Timeline" subtitle="Burning vs cumulative burned area (10-min steps)">
       <div className="h-[260px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
@@ -40,8 +40,8 @@ export function SpreadTimelineChart({ data = [] }) {
             <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 11, fill: '#94a3b8' }} unit=" ha" />
             <Tooltip content={<TooltipBox />} />
             <Legend wrapperStyle={{ fontSize: '11px' }} />
-            <Area type="monotone" dataKey="burnedHa" name="Burned Area" stroke={CHART_COLORS.burned} fill="#57534e" fillOpacity={0.35} strokeWidth={2} />
-            <Area type="monotone" dataKey="activeHa" name="Active Fire" stroke={CHART_COLORS.fire} fill={CHART_COLORS.fire} fillOpacity={0.28} strokeWidth={2} />
+            <Area type="monotone" dataKey="burned_ha" name="Burned Area" stroke={CHART_COLORS.burned} fill="#57534e" fillOpacity={0.35} strokeWidth={2} />
+            <Area type="monotone" dataKey="burning_ha" name="Burning Area" stroke={CHART_COLORS.fire} fill={CHART_COLORS.fire} fillOpacity={0.28} strokeWidth={2} />
           </AreaChart>
         </ResponsiveContainer>
       </div>

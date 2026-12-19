@@ -1,5 +1,6 @@
 import { AlertTriangle, Flame, Layers, Server, ShieldCheck, Truck } from 'lucide-react';
-import { UNIT_STATUS } from '../constants/grid';
+import { TIMESTEP_MINUTES } from '../constants/grid';
+import { useFireline } from '../context/FirelineContext';
 import { DemoBanner } from '../components/common/DemoBanner';
 import { MetricCard } from '../components/common/MetricCard';
 import { Panel } from '../components/common/Panel';
@@ -9,62 +10,63 @@ import { ActiveZonesList } from '../components/command/ActiveZonesList';
 import { FleetSummaryCard } from '../components/command/FleetSummaryCard';
 import { TwinMiniPreview } from '../components/command/TwinMiniPreview';
 
-/**
- * View 1: Command Centre (Member 1)
- * Operational overview of active fire zones, burned area, high-risk regions,
- * available units, environment, simulation status, and backend connection.
- */
-export function CommandCentrePage({
-  simState,
-  metrics,
-  isPlaying,
-  isDemoMode,
-  backendStatus,
-  onNavigate,
-  onFocusCell,
-}) {
-  const units = simState?.units || [];
-  const availableUnits = units.filter(
-    (u) => u.status === UNIT_STATUS.AVAILABLE || u.status === UNIT_STATUS.STANDBY
-  ).length;
-  const engagedUnits = units.filter((u) => u.status === UNIT_STATUS.ENGAGED).length;
+export function CommandCentrePage({ onNavigate }) {
+  const {
+    simState,
+    statistics,
+    environment,
+    agents,
+    agentsSource,
+    backendStatus,
+    setSelectedCell,
+  } = useFireline();
+
+  const isBackendSim = simState?.dataSource === 'backend';
+  const currentStep = simState?.current_step ?? 0;
+  const elapsedMin = simState?.elapsed_minutes ?? currentStep * TIMESTEP_MINUTES;
 
   return (
     <div className="space-y-4 max-w-[1600px] mx-auto">
-      {isDemoMode && (
-        <DemoBanner message="Demo Mode active — displaying static 64×64 fixture snapshot. Connect FastAPI backend at VITE_API_BASE_URL for live telemetry." />
+      {!isBackendSim && (
+        <DemoBanner
+          message={
+            backendStatus.connected
+              ? `FastAPI /api/v1/health reachable (${backendStatus.latencyMs}ms), but simulation endpoints are pending — displaying clearly labeled Demo Mode data.`
+              : `Demo Mode active — displaying static 64×64 Contract v1 fixtures. FastAPI target: ${backendStatus.baseUrl}.`
+          }
+        />
       )}
 
       {/* Top Operational KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         <MetricCard
-          label="Active Fire Zones"
-          value={simState?.activeZones?.length ?? 0}
-          unit={`(${metrics.activeFireHa} ha)`}
-          meta={`${metrics.activeFireCells} burning cells across 64×64 grid`}
+          label="Burning Cells"
+          value={statistics.burning_cells}
+          unit={`(${statistics.burning_area_ha} ha)`}
+          meta={`${simState?.active_zones?.length ?? 0} active fire zones`}
           icon={Flame}
           tone="fire"
         />
         <MetricCard
           label="Burned Area"
-          value={metrics.burnedAreaHa}
+          value={statistics.burned_area_ha}
           unit="ha"
-          meta={`Containment: ${simState?.containmentPct ?? 0}% perimeter`}
+          meta={`${statistics.burned_cells} burned cells · Containment ${statistics.containment_pct}%`}
           icon={Layers}
           tone="orange"
         />
         <MetricCard
-          label="High-Risk Regions"
-          value={metrics.highRiskHa}
-          unit="ha"
-          meta={`${metrics.highRiskCells} unburned cells ≥ 65% risk`}
+          label="High-Risk Cells"
+          value={statistics.high_risk_cells}
+          unit={`(${statistics.high_risk_area_ha} ha)`}
+          meta="Unburned cells with risk score ≥ 0.60"
           icon={AlertTriangle}
           tone="warning"
         />
         <MetricCard
-          label="Available Units"
-          value={`${availableUnits} / ${units.length}`}
-          meta={`${engagedUnits} actively engaged · ${units.length - availableUnits - engagedUnits} transit/refill`}
+          label="Active Units"
+          value={`${statistics.active_units} / ${agents.length}`}
+          meta={`Source: ${agentsSource === 'backend' ? 'Backend API' : 'Demo Fixture'}`}
           icon={Truck}
           tone="safe"
         />
@@ -72,40 +74,40 @@ export function CommandCentrePage({
 
       {/* Main operational grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        {/* Left: Live Grid Snapshot + Environment */}
         <div className="xl:col-span-5 space-y-4">
           <TwinMiniPreview
             simState={simState}
+            agents={agents}
             onOpenDigitalTwin={() => onNavigate('digital-twin')}
           />
-          <EnvConditionsPanel environment={simState?.environment} />
+          <EnvConditionsPanel environment={environment} />
         </div>
 
-        {/* Right: Active Zones + Fleet + System Status */}
         <div className="xl:col-span-7 space-y-4">
           <ActiveZonesList
-            zones={simState?.activeZones || []}
-            onInspectZone={(zone) => {
-              onFocusCell({ x: zone.centerX, y: zone.centerY });
+            zones={simState?.active_zones || []}
+            onInspectZone={(coord) => {
+              setSelectedCell(coord);
               onNavigate('digital-twin');
             }}
           />
 
           <FleetSummaryCard
-            units={units}
-            onSelectUnit={(unit) => {
-              onFocusCell({ x: unit.x, y: unit.y });
+            agents={agents}
+            sourceLabel={agentsSource === 'backend' ? 'Backend' : 'Demo'}
+            onSelectAgent={(unit) => {
+              if (unit.position) setSelectedCell(unit.position);
               onNavigate('digital-twin');
             }}
           />
 
           <Panel
             title="System & Integration Status"
-            subtitle="Backend API readiness & simulation runtime status"
+            subtitle="Contract v1 runtime metadata & FastAPI connectivity"
             action={
               <StatusBadge
-                label={backendStatus.connected ? 'API Connected' : 'Demo Fallback'}
-                variant={backendStatus.connected ? 'safe' : 'warning'}
+                label={isBackendSim ? 'Live Simulation' : backendStatus.connected ? 'Health OK · Sim Pending' : 'Demo Fallback'}
+                variant={isBackendSim ? 'safe' : backendStatus.connected ? 'info' : 'warning'}
                 dot
               />
             }
@@ -113,39 +115,41 @@ export function CommandCentrePage({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div className="p-3 rounded-md border border-slate-800/90 bg-[#0a0f18]">
                 <div className="flex items-center gap-1.5 text-slate-400 text-[10px] uppercase">
-                  <Server className="w-3.5 h-3.5" /> Backend Endpoint
+                  <Server className="w-3.5 h-3.5" /> FastAPI Backend
                 </div>
                 <div className="font-mono text-slate-200 mt-1 truncate" title={backendStatus.baseUrl}>
                   {backendStatus.baseUrl}
                 </div>
                 <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
                   {backendStatus.connected
-                    ? `Latency: ${backendStatus.latencyMs}ms`
-                    : backendStatus.reason || 'Awaiting FastAPI server'}
+                    ? `Health: ${backendStatus.backendState} (${backendStatus.latencyMs}ms)`
+                    : backendStatus.reason || 'Awaiting server'}
                 </div>
               </div>
 
               <div className="p-3 rounded-md border border-slate-800/90 bg-[#0a0f18]">
                 <div className="flex items-center gap-1.5 text-slate-400 text-[10px] uppercase">
-                  <Layers className="w-3.5 h-3.5" /> Simulation Runtime
+                  <Layers className="w-3.5 h-3.5" /> Simulation Session
                 </div>
-                <div className="font-mono text-slate-200 mt-1">
-                  {isPlaying ? 'RUNNING' : 'PAUSED'} · Step {simState?.stepIndex ?? 0}
+                <div className="font-mono text-slate-200 mt-1 truncate" title={simState?.simulation_id}>
+                  {simState?.simulation_id || '—'}
                 </div>
-                <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
-                  Elapsed: T+{simState?.simTimeMinutes ?? 0} min · {simState?.stepDurationMinutes ?? 5}m/step
+                <div className="text-[10px] text-slate-500 mt-0.5 font-mono uppercase">
+                  {simState?.status ?? 'idle'} · Step {currentStep} · T+{elapsedMin}m
                 </div>
               </div>
 
               <div className="p-3 rounded-md border border-slate-800/90 bg-[#0a0f18]">
                 <div className="flex items-center gap-1.5 text-slate-400 text-[10px] uppercase">
-                  <ShieldCheck className="w-3.5 h-3.5" /> Protected Areas
+                  <ShieldCheck className="w-3.5 h-3.5" /> Grid Sync Mode
                 </div>
                 <div className="font-mono text-emerald-300 mt-1 tabular-nums">
-                  {metrics.safeZoneCells} ha safe zones
+                  {simState?.update_mode === 'delta'
+                    ? `Delta (${simState?.last_merge_count ?? 0} cells)`
+                    : 'Full 64×64 load'}
                 </div>
                 <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
-                  {metrics.firebreakCells} firebreak cells active
+                  {statistics.firebreak_cells} firebreak cells
                 </div>
               </div>
             </div>
