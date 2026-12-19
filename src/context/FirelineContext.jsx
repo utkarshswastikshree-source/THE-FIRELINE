@@ -216,7 +216,7 @@ export function FirelineProvider({ children }) {
             : stateRes;
 
         applySimulationPayload(initialSim, { forceFullGrid: true });
-        setEnvironment(initialSim.dataSource === 'demo' ? initialSim.environment : envRes);
+        setEnvironment(initialSim.environment || envRes);
         if (initialSim.dataSource === 'demo') {
           setAgents(initialSim.agents);
           setAgentsSource('demo');
