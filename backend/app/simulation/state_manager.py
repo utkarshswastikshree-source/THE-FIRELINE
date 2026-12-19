@@ -29,6 +29,19 @@ class SimulationManager:
         # Persistent firefighting units per simulation
         self.units: Dict[str, Dict[str, SimulationUnit]] = {}
 
+        # Versioned prediction and resource-demand snapshots per simulation.
+        self.predictions: Dict[str, List[dict]] = {}
+        self.resource_demands: Dict[str, List[dict]] = {}
+
+        self.prediction_version: Dict[str, int] = {}
+        self.demand_version: Dict[str, int] = {}
+
+        self.prediction_step: Dict[str, Optional[int]] = {}
+        self.demand_step: Dict[str, Optional[int]] = {}
+
+        self.prediction_grid_version: Dict[str, Optional[int]] = {}
+        self.demand_grid_version: Dict[str, Optional[int]] = {}
+
 
     # ----------------------------------
     # CREATE SIMULATION
@@ -76,8 +89,128 @@ class SimulationManager:
 
         self.units[simulation_id] = {}
 
+        self.predictions[simulation_id] = []
+        self.resource_demands[simulation_id] = []
+
+        self.prediction_version[simulation_id] = 0
+        self.demand_version[simulation_id] = 0
+
+        self.prediction_step[simulation_id] = None
+        self.demand_step[simulation_id] = None
+
+        self.prediction_grid_version[simulation_id] = None
+        self.demand_grid_version[simulation_id] = None
+
         return state
 
+
+    # ----------------------------------
+    # STORE / READ PREDICTION SNAPSHOTS
+    # ----------------------------------
+
+    def store_predictions(
+        self,
+        simulation_id: str,
+        predictions: List[dict],
+        timestep: Optional[int] = None,
+        grid_version: Optional[int] = None
+    ):
+        state = self.get_simulation(simulation_id)
+        if not predictions:
+            raise ValueError("Predictions cannot be empty")
+
+        snapshot_step = state.current_step if timestep is None else timestep
+        snapshot_grid_version = (
+            state.grid_version if grid_version is None else grid_version
+        )
+
+        # Validate before mutating stored data or version counters.
+        if snapshot_step != state.current_step:
+            raise ValueError("Cannot store predictions for a stale timestep")
+        if snapshot_grid_version != state.grid_version:
+            raise ValueError("Cannot store predictions for a stale grid version")
+
+        self.predictions[simulation_id] = deepcopy(predictions)
+        self.prediction_version[simulation_id] += 1
+        self.prediction_step[simulation_id] = snapshot_step
+        self.prediction_grid_version[simulation_id] = snapshot_grid_version
+        return self.get_predictions(simulation_id)
+
+    def get_predictions(self, simulation_id: str):
+        self.get_simulation(simulation_id)
+        return {
+            "predictions": deepcopy(self.predictions[simulation_id]),
+            "version": self.prediction_version[simulation_id],
+            "timestep": self.prediction_step[simulation_id],
+            "grid_version": self.prediction_grid_version[simulation_id],
+        }
+
+    # ----------------------------------
+    # STORE / READ RESOURCE-DEMAND SNAPSHOTS
+    # ----------------------------------
+
+    def store_resource_demands(
+        self,
+        simulation_id: str,
+        resource_demands: List[dict],
+        timestep: Optional[int] = None,
+        grid_version: Optional[int] = None
+    ):
+        state = self.get_simulation(simulation_id)
+        snapshot_step = state.current_step if timestep is None else timestep
+        snapshot_grid_version = (
+            state.grid_version if grid_version is None else grid_version
+        )
+
+        # Validate before mutating stored data or version counters.
+        if snapshot_step != state.current_step:
+            raise ValueError("Cannot store demands for a stale timestep")
+        if snapshot_grid_version != state.grid_version:
+            raise ValueError("Cannot store demands for a stale grid version")
+
+        self.resource_demands[simulation_id] = deepcopy(resource_demands)
+        self.demand_version[simulation_id] += 1
+        self.demand_step[simulation_id] = snapshot_step
+        self.demand_grid_version[simulation_id] = snapshot_grid_version
+        return self.get_resource_demands(simulation_id)
+
+    def get_resource_demands(self, simulation_id: str):
+        self.get_simulation(simulation_id)
+        return {
+            "resource_demands": deepcopy(self.resource_demands[simulation_id]),
+            "version": self.demand_version[simulation_id],
+            "timestep": self.demand_step[simulation_id],
+            "grid_version": self.demand_grid_version[simulation_id],
+        }
+
+    # ----------------------------------
+    # CHECK ALLOCATION SNAPSHOT FRESHNESS
+    # ----------------------------------
+
+    def get_allocation_data(self, simulation_id: str):
+        state = self.get_simulation(simulation_id)
+        predictions = self.get_predictions(simulation_id)
+        demands = self.get_resource_demands(simulation_id)
+
+        if not predictions["predictions"]:
+            raise ValueError("No predictions available for this simulation")
+        if predictions["timestep"] != demands["timestep"]:
+            raise ValueError("Predictions and resource demands have different timesteps")
+        if predictions["timestep"] != state.current_step:
+            raise ValueError("Allocation data is outdated for the current simulation step")
+        if predictions["grid_version"] != demands["grid_version"]:
+            raise ValueError("Predictions and resource demands have different grid versions")
+        if predictions["grid_version"] != state.grid_version:
+            raise ValueError("Allocation data is outdated for the current grid version")
+
+        return {
+            "predictions": predictions["predictions"],
+            "resource_demands": demands["resource_demands"],
+            "prediction_version": predictions["version"],
+            "demand_version": demands["version"],
+            "timestep": predictions["timestep"],
+            "grid_version": predictions["grid_version"],
+        }
 
     # ----------------------------------
     # GET SIMULATION
@@ -105,6 +238,18 @@ class SimulationManager:
             )
 
         state.environment = deepcopy(weather)
+
+        # Version the full prediction input snapshot (grid + environment).
+        # This also makes in-flight predictions using old weather stale.
+        state.grid_version += 1
+
+        # Weather changes invalidate all derived snapshots.
+        self.predictions[simulation_id] = []
+        self.resource_demands[simulation_id] = []
+        self.prediction_step[simulation_id] = None
+        self.demand_step[simulation_id] = None
+        self.prediction_grid_version[simulation_id] = None
+        self.demand_grid_version[simulation_id] = None
 
         return state
 
@@ -418,6 +563,16 @@ class SimulationManager:
         state.grid_version = 0
 
         state.statistics = type(state.statistics)()
+
+        # Clear all derived snapshots and their metadata after reset.
+        self.predictions[simulation_id] = []
+        self.resource_demands[simulation_id] = []
+        self.prediction_version[simulation_id] = 0
+        self.demand_version[simulation_id] = 0
+        self.prediction_step[simulation_id] = None
+        self.demand_step[simulation_id] = None
+        self.prediction_grid_version[simulation_id] = None
+        self.demand_grid_version[simulation_id] = None
 
         # Unit records are deliberately preserved here.
         # Resetting the grid does not silently erase unit history.

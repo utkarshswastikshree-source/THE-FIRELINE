@@ -172,14 +172,12 @@ class SimulationEngine:
             burned * self.CELL_SIZE_METERS ** 2
         )
 
-        # Fixed-duration completion
-        if (
-            state.total_steps is not None
-            and state.current_step >= state.total_steps
-        ):
-            state.status = "completed"
-
-        # Open-ended simulation completion
+        # Fixed-duration simulations run for the configured number of steps,
+        # even when no fire is currently burning (e.g. before ignition).
+        if state.total_steps is not None:
+            if state.current_step >= state.total_steps:
+                state.status = "completed"
+        # Open-ended simulations complete when no active fire remains.
         elif burning == 0:
             state.status = "completed"
 

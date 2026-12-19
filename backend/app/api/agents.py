@@ -90,9 +90,30 @@ def allocate_agents(
 
     try:
 
-        simulation_manager.get_simulation(
+        # Allocation must use the latest trusted backend snapshots.
+        snapshot = simulation_manager.get_allocation_data(
             request.simulation_id
         )
+        if request.timestep != snapshot["timestep"]:
+            raise ValueError("Allocation request has a stale timestep")
+        if request.grid_version != snapshot["grid_version"]:
+            raise ValueError("Allocation request has a stale grid version")
+
+        request_predictions = [
+            prediction.model_dump()
+            for prediction in request.predictions
+        ]
+        request_demands = [
+            demand.model_dump()
+            for demand in request.resource_demands
+        ]
+        if request_predictions != snapshot["predictions"]:
+            raise ValueError("Request predictions do not match the stored snapshot")
+        if request_demands != snapshot["resource_demands"]:
+            raise ValueError("Request resource demands do not match the stored snapshot")
+
+        predictions = snapshot["predictions"]
+        resource_demands = snapshot["resource_demands"]
 
         persistent_units = simulation_manager.get_units(
             request.simulation_id
@@ -125,16 +146,6 @@ def allocate_agents(
                 )
             ).model_dump()
             for unit in persistent_units
-        ]
-
-        predictions = [
-            prediction.model_dump()
-            for prediction in request.predictions
-        ]
-
-        resource_demands = [
-            demand.model_dump()
-            for demand in request.resource_demands
         ]
 
         constraints = (
@@ -184,15 +195,100 @@ def fail_simulation_unit(
 
     try:
 
+        failed_unit_before = simulation_manager.get_unit(
+            simulation_id,
+            unit_id
+        )
+        failed_target = (
+            failed_unit_before.assigned_target.model_dump()
+            if failed_unit_before.assigned_target is not None
+            else None
+        )
+
         unit = simulation_manager.mark_unit_failed(
             simulation_id,
             unit_id
         )
 
+        reallocation_response = None
+        reallocation_message = "No active assignment needed replacement."
+
+        # Reassign only the target vacated by this failed unit. Existing
+        # deployments remain untouched and cannot receive duplicate coverage.
+        if failed_target is not None:
+            try:
+                snapshot = simulation_manager.get_allocation_data(simulation_id)
+                target_key = (failed_target["row"], failed_target["col"])
+
+                active_targets = {
+                    (active.assigned_target.row, active.assigned_target.col)
+                    for active in simulation_manager.get_units(simulation_id)
+                    if active.status == "deployed"
+                    and active.assigned_target is not None
+                }
+
+                if target_key in active_targets:
+                    reallocation_message = (
+                        "Target remains covered by another deployed unit."
+                    )
+                else:
+                    target_predictions = [
+                        item for item in snapshot["predictions"]
+                        if (item["row"], item["col"]) == target_key
+                    ]
+                    target_demands = [
+                        item for item in snapshot["resource_demands"]
+                        if (item["row"], item["col"]) == target_key
+                    ]
+
+                    if not target_predictions or not target_demands:
+                        reallocation_message = (
+                            "Unit marked failed. No current prediction and "
+                            "resource-demand snapshot exists for its target."
+                        )
+                    else:
+                        persistent_units = simulation_manager.get_units(
+                            simulation_id
+                        )
+                        optimizer_units = [
+                            AllocationUnit.model_validate(
+                                active.model_dump(
+                                    include=set(AllocationUnit.model_fields.keys())
+                                )
+                            ).model_dump()
+                            for active in persistent_units
+                        ]
+
+                        result = optimise_allocations(
+                            simulation_id=simulation_id,
+                            predictions=target_predictions,
+                            units=optimizer_units,
+                            resource_demands=target_demands,
+                            constraints=None
+                        )
+                        reallocation_response = AllocationResponse.model_validate(
+                            result
+                        )
+                        simulation_manager.apply_allocations(
+                            simulation_id,
+                            reallocation_response.assignments
+                        )
+                        reallocation_message = (
+                            "The failed unit's target was re-optimized using "
+                            "remaining available units."
+                        )
+            except ValueError as reallocation_error:
+                reallocation_message = (
+                    "Unit marked failed. Automatic reallocation skipped: "
+                    f"{reallocation_error}"
+                )
+
         return UnitStatusResponse(
             simulation_id=simulation_id,
             unit=unit,
-            message="Unit marked as failed"
+            message="Unit marked as failed",
+            reallocation=reallocation_response,
+            reallocation_message=reallocation_message
         )
 
     except ValueError as error:

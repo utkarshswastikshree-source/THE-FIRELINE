@@ -250,3 +250,49 @@ def update_weather(
             status_code=400,
             detail=str(error)
         )
+
+# M3: Read-only latest resource-demand snapshot.
+@router.get("/{simulation_id}/resource-demands")
+def get_simulation_resource_demands(simulation_id: str):
+    """Return the latest resource-demand snapshot if it matches current state."""
+    try:
+        state = simulation_manager.get_simulation(simulation_id)
+        snapshot = simulation_manager.get_resource_demands(simulation_id)
+
+        demands = snapshot["resource_demands"]
+        timestep = snapshot["timestep"]
+        grid_version = snapshot["grid_version"]
+
+        if timestep is None or grid_version is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Resource-demand snapshot is missing version metadata"
+            )
+
+        if timestep != state.current_step:
+            raise HTTPException(
+                status_code=409,
+                detail="Resource-demand snapshot has a stale timestep"
+            )
+
+        if grid_version != state.grid_version:
+            raise HTTPException(
+                status_code=409,
+                detail="Resource-demand snapshot has a stale grid version"
+            )
+
+        return {
+            "simulation_id": simulation_id,
+            "timestep": timestep,
+            "grid_version": grid_version,
+            "version": snapshot["version"],
+            "resource_demands": demands
+        }
+
+    except HTTPException:
+        raise
+    except (KeyError, ValueError):
+        raise HTTPException(
+            status_code=404,
+            detail="Simulation or resource-demand snapshot not found"
+        )

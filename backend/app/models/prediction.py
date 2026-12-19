@@ -74,6 +74,10 @@ class PredictionResponse(BaseModel):
 
     simulation_id: str
 
+    # Exact simulation snapshot used to produce these predictions.
+    timestep: int = Field(ge=0)
+    grid_version: int = Field(ge=0)
+
     predictions: List[CellPrediction]
 
     sector_summaries: List[SectorSummary]
