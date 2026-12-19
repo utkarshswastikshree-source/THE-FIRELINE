@@ -16,10 +16,12 @@ function categoryForCell(cell) {
   return 'critical';
 }
 
-export function buildLiveRiskDistribution(cells = []) {
+export function buildLiveRiskDistribution(cells = [], predictions = []) {
   const counts = Object.fromEntries(RISK_CATEGORIES.map((category) => [category, 0]));
+  const predictionByCell = new Map(predictions.map((item) => [`${item.row}:${item.col}`, item]));
   for (const cell of cells.flat?.() ?? cells) {
-    const category = categoryForCell(cell);
+    const prediction = predictionByCell.get(`${cell.row}:${cell.col}`);
+    const category = categoryForCell({ ...cell, ...prediction });
     if (category) counts[category] += 1;
   }
   const colors = {
