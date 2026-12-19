@@ -16,6 +16,11 @@ import { agentService } from '../services/agentService';
 import { scenarioService } from '../services/scenarioService';
 import { resourceService } from '../services/resourceService';
 import {
+  advanceWindShiftStep,
+  applyDisruptionEvent,
+  initializeWindShiftMetadata,
+} from '../demo/windShiftEngine';
+import {
   computeContractStatistics,
   mergeChangedCells,
   normalizeAgent,
@@ -57,6 +62,7 @@ export function FirelineProvider({ children }) {
   const [actionLoading, setActionLoading] = useState({});
   const [error, setError] = useState(null);
   const [allocationNotice, setAllocationNotice] = useState(null);
+  const [disruptionNotice, setDisruptionNotice] = useState(null);
 
   // Playback & interaction state shared across Digital Twin & Command Centre
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
@@ -91,6 +97,7 @@ export function FirelineProvider({ children }) {
         minute,
         burning_ha: stats.burning_area_ha,
         burned_ha: stats.burned_area_ha,
+        baseline_burned_ha: state?.original_strategy?.burned_area_ha ?? stats.burned_area_ha,
         containment_pct: stats.containment_pct,
       };
       const idx = prev.findIndex((p) => p.minute === minute);
@@ -198,14 +205,25 @@ export function FirelineProvider({ children }) {
           ]);
 
         setSpreadHistory([]);
-        applySimulationPayload(stateRes, { forceFullGrid: true });
-        setEnvironment(envRes);
-        setAgents(agentRes.agents);
-        setAgentsSource(agentRes.dataSource);
+        const initialSim =
+          stateRes.dataSource === 'demo'
+            ? { ...initializeWindShiftMetadata(stateRes), total_steps: 37 }
+            : stateRes;
+
+        applySimulationPayload(initialSim, { forceFullGrid: true });
+        setEnvironment(initialSim.dataSource === 'demo' ? initialSim.environment : envRes);
+        if (initialSim.dataSource === 'demo') {
+          setAgents(initialSim.agents);
+          setAgentsSource('demo');
+          setPrediction(initialSim.risk_intelligence);
+        } else {
+          setAgents(agentRes.agents);
+          setAgentsSource(agentRes.dataSource);
+          setPrediction(predRes);
+        }
         setScenarios(scenarioRes.scenarios);
         setScenariosSource(scenarioRes.dataSource);
         setScenariosPending(Boolean(scenarioRes.endpointPending));
-        setPrediction(predRes);
         setAnalytics(analyticsRes);
       } catch (err) {
         setError(err?.message || 'Failed to initialize THE FIRELINE workspace');
@@ -248,6 +266,14 @@ export function FirelineProvider({ children }) {
     () =>
       runExclusive('start', async () => {
         const current = simStateRef.current;
+        if (current?.dataSource === 'demo' && current?.status === SIMULATION_STATUS.PAUSED) {
+          setSimState((prev) => (prev ? { ...prev, status: SIMULATION_STATUS.RUNNING } : prev));
+          return;
+        }
+        if (current?.dataSource === 'demo' && current?.status === SIMULATION_STATUS.IDLE) {
+          setSimState((prev) => (prev ? { ...prev, status: SIMULATION_STATUS.RUNNING } : prev));
+          return;
+        }
         if (current?.status === SIMULATION_STATUS.PAUSED) {
           const res = await simulationService.resume({
             useDemo: isDemoMode,
@@ -263,13 +289,27 @@ export function FirelineProvider({ children }) {
             simulationId: current.simulation_id,
           });
           setSpreadHistory([]);
-          applySimulationPayload(resetRes, { forceFullGrid: true });
-          const startRes = await simulationService.start({ useDemo: isDemoMode });
-          applySimulationPayload(startRes);
+          const fresh =
+            resetRes.dataSource === 'demo'
+              ? { ...initializeWindShiftMetadata(resetRes), total_steps: 37, status: SIMULATION_STATUS.RUNNING }
+              : resetRes;
+          applySimulationPayload(fresh, { forceFullGrid: true });
+          if (fresh.dataSource === 'demo') {
+            setPrediction(fresh.risk_intelligence);
+          } else {
+            const startRes = await simulationService.start({ useDemo: isDemoMode });
+            applySimulationPayload(startRes);
+          }
           return;
         }
         const res = await simulationService.start({ useDemo: isDemoMode });
-        applySimulationPayload(res);
+        if (res.dataSource === 'demo') {
+          const enriched = { ...initializeWindShiftMetadata(res), total_steps: 37, status: SIMULATION_STATUS.RUNNING };
+          applySimulationPayload(enriched, { forceFullGrid: true });
+          setPrediction(enriched.risk_intelligence);
+        } else {
+          applySimulationPayload(res);
+        }
       }),
     [applySimulationPayload, isDemoMode, runExclusive]
   );
@@ -279,6 +319,10 @@ export function FirelineProvider({ children }) {
       runExclusive('pause', async () => {
         const current = simStateRef.current;
         if (!current) return;
+        if (current.dataSource === 'demo') {
+          setSimState((prev) => (prev ? { ...prev, status: SIMULATION_STATUS.PAUSED } : prev));
+          return;
+        }
         const res = await simulationService.pause({
           useDemo: isDemoMode,
           simulationId: current.simulation_id,
@@ -298,6 +342,21 @@ export function FirelineProvider({ children }) {
           setSimState((prev) => (prev ? { ...prev, status: SIMULATION_STATUS.COMPLETED } : prev));
           return;
         }
+
+        // In Demo Mode, evolve LIVE state dynamically without losing disruptions/burned area
+        if (current.dataSource === 'demo') {
+          const next = advanceWindShiftStep(current);
+          if (next.total_steps && next.current_step >= next.total_steps - 1) {
+            next.status = SIMULATION_STATUS.COMPLETED;
+          }
+          setSimState(next);
+          setAgents(next.agents);
+          setEnvironment(next.environment);
+          if (next.risk_intelligence) setPrediction(next.risk_intelligence);
+          recordHistoryPoint(next, next.statistics);
+          return;
+        }
+
         const res = await simulationService.step({
           useDemo: isDemoMode,
           simulationId: current.simulation_id,
@@ -305,7 +364,7 @@ export function FirelineProvider({ children }) {
         });
         applySimulationPayload(res);
       }),
-    [applySimulationPayload, isDemoMode, runExclusive]
+    [applySimulationPayload, isDemoMode, recordHistoryPoint, runExclusive]
   );
 
   const resetSimulation = useCallback(
@@ -318,9 +377,61 @@ export function FirelineProvider({ children }) {
         });
         setSpreadHistory([]);
         setPendingFirebreaks([]);
-        applySimulationPayload(res, { forceFullGrid: true });
+        setDisruptionNotice(null);
+        const fresh =
+          res.dataSource === 'demo'
+            ? { ...initializeWindShiftMetadata(res), total_steps: 37, disruption_events: [] }
+            : res;
+        applySimulationPayload(fresh, { forceFullGrid: true });
+        if (fresh.dataSource === 'demo') {
+          setPrediction(fresh.risk_intelligence);
+          setAgents(fresh.agents);
+          setEnvironment(fresh.environment);
+        }
       }),
     [applySimulationPayload, isDemoMode, runExclusive]
+  );
+
+  /**
+   * Trigger an emergency disruption on the LIVE simulation WITHOUT resetting.
+   * Backend event endpoint is not yet implemented; live backend mode surfaces an honest notice.
+   */
+  const triggerDisruption = useCallback(
+    (type, options = {}) =>
+      runExclusive('disruption', async () => {
+        const current = simStateRef.current;
+        if (!current) return null;
+
+        if (current.dataSource === 'backend') {
+          setDisruptionNotice({
+            tone: 'warning',
+            message:
+              'Backend disruption/event API is not yet confirmed. Switch to Demo Mode to test interactive Wind Shift disruptions without modifying server state.',
+          });
+          return null;
+        }
+
+        const { state: next, event, error: eventErr } = applyDisruptionEvent(current, type, options);
+        if (eventErr) {
+          setDisruptionNotice({ tone: 'fire', message: eventErr });
+          return null;
+        }
+
+        setSimState(next);
+        setEnvironment(next.environment);
+        setAgents(next.agents);
+        setAgentsSource('demo');
+        if (next.risk_intelligence) {
+          setPrediction(next.risk_intelligence);
+        }
+        recordHistoryPoint(next, next.statistics);
+        setDisruptionNotice({
+          tone: 'warning',
+          message: `[DEMO] ${event.title} — replanned in ${event.replanning_ms} ms (${event.reassigned_units} units reassigned). Simulation continued from step ${next.current_step}.`,
+        });
+        return event;
+      }),
+    [recordHistoryPoint, runExclusive]
   );
 
   const jumpToStep = useCallback(
@@ -332,15 +443,31 @@ export function FirelineProvider({ children }) {
           simulationId: current?.simulation_id,
           stepIndex,
         });
-        applySimulationPayload(res, { forceFullGrid: true });
+        if (res.dataSource === 'demo') {
+          let state = { ...initializeWindShiftMetadata(res), total_steps: 37 };
+          for (let i = 0; i < stepIndex; i += 1) {
+            state = advanceWindShiftStep(state);
+          }
+          setSimState(state);
+          setEnvironment(state.environment);
+          setAgents(state.agents);
+          if (state.risk_intelligence) setPrediction(state.risk_intelligence);
+          recordHistoryPoint(state, state.statistics);
+        } else {
+          applySimulationPayload(res, { forceFullGrid: true });
+        }
       }),
-    [applySimulationPayload, isDemoMode, runExclusive]
+    [applySimulationPayload, isDemoMode, recordHistoryPoint, runExclusive]
   );
 
   const requestPrediction = useCallback(
     (horizonSteps = 2) =>
       runExclusive('predict', async () => {
         const current = simStateRef.current;
+        if (current?.dataSource === 'demo' && current?.risk_intelligence) {
+          setPrediction(current.risk_intelligence);
+          return current.risk_intelligence;
+        }
         const res = await predictionService.requestPrediction({
           useDemo: isDemoMode,
           simulationId: current?.simulation_id,
@@ -469,12 +596,15 @@ export function FirelineProvider({ children }) {
       error,
       allocationNotice,
       clearAllocationNotice: () => setAllocationNotice(null),
+      disruptionNotice,
+      clearDisruptionNotice: () => setDisruptionNotice(null),
       // Actions
       startSimulation,
       pauseSimulation,
       stepSimulation,
       resetSimulation,
       jumpToStep,
+      triggerDisruption,
       requestPrediction,
       allocateAgents,
       refreshScenarios,
@@ -527,11 +657,13 @@ export function FirelineProvider({ children }) {
       actionLoading,
       error,
       allocationNotice,
+      disruptionNotice,
       startSimulation,
       pauseSimulation,
       stepSimulation,
       resetSimulation,
       jumpToStep,
+      triggerDisruption,
       requestPrediction,
       allocateAgents,
       refreshScenarios,

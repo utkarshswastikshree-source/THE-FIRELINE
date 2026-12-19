@@ -3,11 +3,11 @@ import { DEMO_RISK_INTELLIGENCE } from '../demo/demoAnalytics';
 
 /**
  * Prediction & Risk Intelligence service — Contract v1.
- * Endpoint: POST /api/v1/prediction
+ * Endpoint: POST /api/v1/predictions
  *
  * RELIABILITY RULE:
  * Never present fabricated AI predictions as actual backend results.
- * When live backend mode is requested and POST /api/v1/prediction fails,
+ * When live backend mode is requested and POST /api/v1/predictions fails,
  * return `dataSource: 'unavailable'` with explicit reason rather than fake AI output.
  */
 export const predictionService = {
@@ -36,7 +36,7 @@ export const predictionService = {
           dataSource: 'unavailable',
           endpointPending: Boolean(err?.isEndpointMissing),
           reason: err?.isEndpointMissing
-            ? 'POST /api/v1/prediction is not yet implemented on backend.'
+            ? 'POST /api/v1/predictions is not yet implemented on backend.'
             : err?.message || 'Prediction request failed.',
         };
       }

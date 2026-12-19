@@ -29,7 +29,7 @@ export const API_ENDPOINTS = Object.freeze({
   SIMULATION_PAUSE: '/api/v1/simulation/pause',
   SIMULATION_RESUME: '/api/v1/simulation/resume',
   SIMULATION_RESET: '/api/v1/simulation/reset',
-  PREDICTION: '/api/v1/prediction',
+  PREDICTION: '/api/v1/predictions',
   AGENTS: '/api/v1/agents',
   AGENTS_ALLOCATE: '/api/v1/agents/allocate',
   SCENARIOS_COMPARE: '/api/v1/scenarios/compare',

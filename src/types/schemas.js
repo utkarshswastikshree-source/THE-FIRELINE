@@ -196,6 +196,9 @@ export function computeContractStatistics(cells, existingStats = null, agents = 
   const active_units = Array.isArray(agents)
     ? agents.filter((a) => a.status === 'engaged' || a.status === 'en_route').length
     : 0;
+  const failed_units = Array.isArray(agents)
+    ? agents.filter((a) => a.status === 'failed').length
+    : 0;
 
   return {
     unburned_cells: existingStats?.unburned_cells ?? unburned_cells,
@@ -211,6 +214,7 @@ export function computeContractStatistics(cells, existingStats = null, agents = 
       (existingStats?.high_risk_cells ?? high_risk_cells) * CELL_AREA_HECTARES,
     containment_pct: existingStats?.containment_pct ?? 0,
     active_units: existingStats?.active_units ?? active_units,
+    failed_units: existingStats?.failed_units ?? failed_units,
     timestep_minutes: existingStats?.timestep_minutes ?? TIMESTEP_MINUTES,
   };
 }
@@ -283,6 +287,10 @@ export function normalizeAgent(raw) {
     status: raw.status ?? 'available',
     capacity: Number.isFinite(raw.capacity) ? raw.capacity : 0,
     assigned_task: raw.assigned_task ?? 'Unassigned',
+    ...(raw.assigned_fire_id !== undefined ? { assigned_fire_id: raw.assigned_fire_id } : {}),
+    ...(raw.distance_km !== undefined ? { distance_km: raw.distance_km } : {}),
+    ...(raw.eta_min !== undefined ? { eta_min: raw.eta_min } : {}),
+    ...(raw.cooldown_min !== undefined ? { cooldown_min: raw.cooldown_min } : {}),
   };
 }
 

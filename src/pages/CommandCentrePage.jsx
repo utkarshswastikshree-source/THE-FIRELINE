@@ -9,6 +9,7 @@ import { EnvConditionsPanel } from '../components/command/EnvConditionsPanel';
 import { ActiveZonesList } from '../components/command/ActiveZonesList';
 import { FleetSummaryCard } from '../components/command/FleetSummaryCard';
 import { TwinMiniPreview } from '../components/command/TwinMiniPreview';
+import { EmergencyEventController } from '../components/twin/EmergencyEventController';
 
 export function CommandCentrePage({ onNavigate }) {
   const {
@@ -19,6 +20,12 @@ export function CommandCentrePage({ onNavigate }) {
     agentsSource,
     backendStatus,
     setSelectedCell,
+    selectedCell,
+    triggerDisruption,
+    disruptionNotice,
+    clearDisruptionNotice,
+    actionLoading,
+    isDemoMode,
   } = useFireline();
 
   const isBackendSim = simState?.dataSource === 'backend';
@@ -66,11 +73,26 @@ export function CommandCentrePage({ onNavigate }) {
         <MetricCard
           label="Active Units"
           value={`${statistics.active_units} / ${agents.length}`}
-          meta={`Source: ${agentsSource === 'backend' ? 'Backend API' : 'Demo Fixture'}`}
+          meta={`${statistics.failed_units ?? 0} failed · ${agentsSource === 'backend' ? 'Backend API' : 'Demo Fixture'}`}
           icon={Truck}
           tone="safe"
         />
       </div>
+
+      <EmergencyEventController
+        environment={environment}
+        agents={agents}
+        fireFronts={simState?.fire_fronts || simState?.active_zones || []}
+        events={simState?.disruption_events || []}
+        resourceLimitActive={Boolean(simState?.resource_limit_active)}
+        selectedCell={selectedCell}
+        isBusy={Boolean(actionLoading.disruption)}
+        isDemoMode={isDemoMode}
+        disruptionNotice={disruptionNotice}
+        onClearNotice={clearDisruptionNotice}
+        onTriggerDisruption={triggerDisruption}
+        compact
+      />
 
       {/* Main operational grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">

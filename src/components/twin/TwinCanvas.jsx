@@ -11,6 +11,7 @@ import { GRID_SIZE } from '../../constants/grid';
 export function TwinCanvas({
   cells,
   agents = [],
+  fireFronts = [],
   pendingFirebreaks = [],
   gridSize = GRID_SIZE,
   showGrid = true,
@@ -57,6 +58,7 @@ export function TwinCanvas({
       height,
       cells,
       agents,
+      fireFronts,
       pendingFirebreaks,
       gridSize,
       showGrid,
@@ -71,6 +73,7 @@ export function TwinCanvas({
   }, [
     cells,
     agents,
+    fireFronts,
     pendingFirebreaks,
     gridSize,
     showGrid,
@@ -104,6 +107,7 @@ export function TwinCanvas({
         height: rect.height,
         cells,
         agents,
+        fireFronts,
         gridSize,
         showGrid: false,
         showPrediction,

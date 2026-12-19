@@ -9,6 +9,7 @@ import { CellInspector } from '../components/twin/CellInspector';
 import { CanvasLegend } from '../components/twin/CanvasLegend';
 import { EnvConditionsPanel } from '../components/command/EnvConditionsPanel';
 import { FleetSummaryCard } from '../components/command/FleetSummaryCard';
+import { EmergencyEventController } from '../components/twin/EmergencyEventController';
 
 export function DigitalTwinPage() {
   const {
@@ -52,6 +53,10 @@ export function DigitalTwinPage() {
     selectedCell,
     setSelectedCell,
     handleCellSelect,
+    triggerDisruption,
+    disruptionNotice,
+    clearDisruptionNotice,
+    isDemoMode,
   } = useFireline();
 
   const isBackendSim = simState?.dataSource === 'backend';
@@ -84,6 +89,20 @@ export function DigitalTwinPage() {
         onJumpToStep={jumpToStep}
       />
 
+      <EmergencyEventController
+        environment={environment}
+        agents={agents}
+        fireFronts={simState?.fire_fronts || simState?.active_zones || []}
+        events={simState?.disruption_events || []}
+        resourceLimitActive={Boolean(simState?.resource_limit_active)}
+        selectedCell={selectedCell}
+        isBusy={Boolean(actionLoading.disruption)}
+        isDemoMode={isDemoMode}
+        disruptionNotice={disruptionNotice}
+        onClearNotice={clearDisruptionNotice}
+        onTriggerDisruption={triggerDisruption}
+      />
+
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         <div className="xl:col-span-8 space-y-3 min-w-0">
           <div className="rounded-lg border border-slate-800/90 bg-[#111827] overflow-hidden">
@@ -113,6 +132,7 @@ export function DigitalTwinPage() {
             <TwinCanvas
               cells={simState?.cells}
               agents={agents}
+              fireFronts={simState?.fire_fronts || simState?.active_zones || []}
               pendingFirebreaks={pendingFirebreaks}
               gridSize={simState?.grid_size ?? 64}
               showGrid={showGrid}

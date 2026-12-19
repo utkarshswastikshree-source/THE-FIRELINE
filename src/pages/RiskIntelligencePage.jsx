@@ -39,7 +39,7 @@ export function RiskIntelligencePage({ onNavigate }) {
               Backend Prediction Unavailable
             </span>
             <span className="text-red-100/80">
-              {prediction.reason || 'POST /api/v1/prediction did not return data.'} No fabricated AI prediction is shown.
+              {prediction.reason || 'POST /api/v1/predictions did not return data.'} No fabricated AI prediction is shown.
             </span>
           </div>
           <button
@@ -53,7 +53,7 @@ export function RiskIntelligencePage({ onNavigate }) {
           </button>
         </div>
       ) : isDemo ? (
-        <DemoBanner message="Demo Risk Intelligence — showing static Contract v1 fixtures (low / medium / high / critical). Connect POST /api/v1/prediction for live AI spread forecasts." />
+        <DemoBanner message="Demo Risk Intelligence — cell-wise risk scores, sector summaries, and downwind cones dynamically reassess on every Wind Shift event. Connect POST /api/v1/predictions for live AI output." />
       ) : null}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
@@ -78,7 +78,7 @@ export function RiskIntelligencePage({ onNavigate }) {
           value={prediction?.horizon_label || '—'}
           meta={
             prediction?.dataSource === 'backend'
-              ? 'Live POST /api/v1/prediction'
+              ? 'Live POST /api/v1/predictions'
               : unavailable
                 ? 'Endpoint pending'
                 : 'Demo fixture horizon'
@@ -206,7 +206,7 @@ export function RiskIntelligencePage({ onNavigate }) {
           >
             {breakdown.length === 0 ? (
               <p className="text-xs text-slate-400">
-                Awaiting sector risk matrix from POST /api/v1/prediction.
+                Awaiting sector risk matrix from POST /api/v1/predictions.
               </p>
             ) : (
               <div className="overflow-x-auto">

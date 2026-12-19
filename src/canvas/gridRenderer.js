@@ -1,4 +1,4 @@
-import { FIRE_STATE, GRID_SIZE, UNIT_TYPE_META } from '../constants/grid';
+import { FIRE_STATE, GRID_SIZE, UNIT_STATUS, UNIT_TYPE_META } from '../constants/grid';
 import { CANVAS_PALETTE } from '../constants/theme';
 import { classifyRiskScore } from '../types/schemas';
 
@@ -46,6 +46,7 @@ export function renderDigitalTwinGrid(ctx, options) {
     height,
     cells,
     agents = [],
+    fireFronts = [],
     pendingFirebreaks = [],
     gridSize = GRID_SIZE,
     showGrid = true,
@@ -63,9 +64,12 @@ export function renderDigitalTwinGrid(ctx, options) {
   const cellW = width / gridSize;
   const cellH = height / gridSize;
 
-  // Build quick lookup set for staged firebreak selections
+  // Build quick lookup set for staged firebreak selections & front colors
   const pendingSet = new Set(
     pendingFirebreaks.map((p) => `${p.row},${p.col}`)
+  );
+  const frontColorMap = new Map(
+    (fireFronts || []).map((f) => [f.id, f.color])
   );
 
   // 1. Background clear
@@ -84,12 +88,19 @@ export function renderDigitalTwinGrid(ctx, options) {
       const px = col * cellW;
 
       if (cell.fire_state === FIRE_STATE.BURNING) {
+        const frontColor = cell.fire_front_id ? frontColorMap.get(cell.fire_front_id) : null;
         ctx.fillStyle = getBurningFill(cell.fire_intensity);
         ctx.fillRect(px, py, cellW + 0.35, cellH + 0.35);
 
+        if (frontColor && cellW >= 4.5) {
+          ctx.strokeStyle = frontColor;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(px + 0.5, py + 0.5, cellW - 1, cellH - 1);
+        }
+
         if (cellW >= 4 && (cell.fire_intensity ?? 0) >= 0.5) {
           const inset = cellW * (0.28 - (cell.fire_intensity - 0.5) * 0.2);
-          ctx.fillStyle = CANVAS_PALETTE.fireCore;
+          ctx.fillStyle = frontColor || CANVAS_PALETTE.fireCore;
           ctx.fillRect(px + inset, py + inset, cellW - inset * 2, cellH - inset * 2);
         }
       } else if (cell.fire_state === FIRE_STATE.BURNED) {
@@ -198,22 +209,45 @@ export function renderDigitalTwinGrid(ctx, options) {
     ctx.stroke();
   }
 
+  // 3b. Multi-fire front labels at active centers
+  if (!isMini && Array.isArray(fireFronts) && fireFronts.length > 0) {
+    for (const front of fireFronts) {
+      if ((front.burning_cells ?? 0) === 0) continue;
+      const fx = ((front.center_col ?? front.origin?.col ?? 0) + 0.5) * cellW;
+      const fy = ((front.center_row ?? front.origin?.row ?? 0) + 0.5) * cellH;
+      const tag = front.shortCode || front.id.replace('FIRE-', '');
+      ctx.font = '700 9px "JetBrains Mono", monospace';
+      const w = Math.max(15, ctx.measureText(tag).width + 8);
+      ctx.fillStyle = 'rgba(10, 15, 24, 0.9)';
+      ctx.fillRect(fx - w / 2, fy - 8, w, 15);
+      ctx.strokeStyle = front.color || '#ef4444';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(fx - w / 2, fy - 8, w, 15);
+      ctx.fillStyle = front.color || '#fca5a5';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tag, fx, fy - 0.5);
+    }
+  }
+
   // 4. Firefighting units / agents layer (Contract v1: position: { row, col })
   if (showUnits && Array.isArray(agents) && agents.length > 0) {
     for (const unit of agents) {
+      const isFailed = unit.status === UNIT_STATUS.FAILED;
       const uRow = unit.position?.row ?? 0;
       const uCol = unit.position?.col ?? 0;
       const cx = (uCol + 0.5) * cellW;
       const cy = (uRow + 0.5) * cellH;
       const meta = UNIT_TYPE_META[unit.type] || { color: '#38bdf8', code: 'UN' };
+      const strokeColor = isFailed ? '#dc2626' : meta.color;
       const radius = isMini ? Math.max(2.5, cellW * 0.65) : Math.max(5.5, cellW * 0.62);
 
-      if (!isMini && unit.target_position) {
+      if (!isMini && !isFailed && unit.target_position) {
         const tx = (unit.target_position.col + 0.5) * cellW;
         const ty = (unit.target_position.row + 0.5) * cellH;
         ctx.save();
         ctx.setLineDash([3, 3]);
-        ctx.strokeStyle = `${meta.color}66`;
+        ctx.strokeStyle = `${meta.color}77`;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
@@ -224,16 +258,26 @@ export function renderDigitalTwinGrid(ctx, options) {
 
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.fillStyle = '#0a0f18';
+      ctx.fillStyle = isFailed ? '#2a0f12' : '#0a0f18';
       ctx.fill();
       ctx.lineWidth = isMini ? 1.2 : 2;
-      ctx.strokeStyle = meta.color;
+      ctx.strokeStyle = strokeColor;
       ctx.stroke();
 
-      if (isMini || radius < 7.5) {
+      if (isFailed && !isMini) {
+        const d = radius * 0.5;
+        ctx.strokeStyle = '#f87171';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx - d, cy - d);
+        ctx.lineTo(cx + d, cy + d);
+        ctx.moveTo(cx + d, cy - d);
+        ctx.lineTo(cx - d, cy + d);
+        ctx.stroke();
+      } else if (isMini || radius < 7.5) {
         ctx.beginPath();
         ctx.arc(cx, cy, radius * 0.45, 0, Math.PI * 2);
-        ctx.fillStyle = meta.color;
+        ctx.fillStyle = strokeColor;
         ctx.fill();
       } else {
         ctx.fillStyle = '#f8fafc';
@@ -244,17 +288,17 @@ export function renderDigitalTwinGrid(ctx, options) {
       }
 
       if (showLabels && !isMini) {
-        const label = unit.callsign || unit.id;
+        const label = isFailed ? `${unit.callsign || unit.id} [FAIL]` : unit.callsign || unit.id;
         ctx.font = '600 9px "JetBrains Mono", monospace';
         const textWidth = ctx.measureText(label).width;
         const lx = cx - textWidth / 2 - 3;
         const ly = cy - radius - 14;
-        ctx.fillStyle = 'rgba(10, 15, 24, 0.88)';
+        ctx.fillStyle = isFailed ? 'rgba(69, 10, 10, 0.92)' : 'rgba(10, 15, 24, 0.88)';
         ctx.fillRect(lx, ly, textWidth + 6, 12);
-        ctx.strokeStyle = 'rgba(51, 65, 85, 0.85)';
+        ctx.strokeStyle = isFailed ? 'rgba(220, 38, 38, 0.9)' : 'rgba(51, 65, 85, 0.85)';
         ctx.lineWidth = 0.75;
         ctx.strokeRect(lx, ly, textWidth + 6, 12);
-        ctx.fillStyle = '#f1f5f9';
+        ctx.fillStyle = isFailed ? '#fecaca' : '#f1f5f9';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
         ctx.fillText(label, lx + 3, ly + 1.5);

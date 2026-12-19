@@ -90,11 +90,11 @@ export const UNIT_TYPE = Object.freeze({
 });
 
 export const UNIT_TYPE_META = Object.freeze({
-  [UNIT_TYPE.GROUND_CREW]: { label: 'Ground Crew', code: 'GC', color: '#38bdf8' },
-  [UNIT_TYPE.ENGINE]: { label: 'Fire Engine', code: 'EN', color: '#60a5fa' },
-  [UNIT_TYPE.AERIAL_TANKER]: { label: 'Aerial Tanker', code: 'AT', color: '#facc15' },
-  [UNIT_TYPE.DOZER]: { label: 'Dozer Unit', code: 'DZ', color: '#a78bfa' },
-  [UNIT_TYPE.DRONE_SCOUT]: { label: 'Scout Drone', code: 'DR', color: '#34d399' },
+  [UNIT_TYPE.GROUND_CREW]: { label: 'Ground Crew', code: 'GC', color: '#38bdf8', speedKmh: 8 },
+  [UNIT_TYPE.ENGINE]: { label: 'Fire Engine', code: 'EN', color: '#60a5fa', speedKmh: 38 },
+  [UNIT_TYPE.AERIAL_TANKER]: { label: 'Aerial Tanker', code: 'AT', color: '#facc15', speedKmh: 180 },
+  [UNIT_TYPE.DOZER]: { label: 'Dozer Unit', code: 'DZ', color: '#a78bfa', speedKmh: 10 },
+  [UNIT_TYPE.DRONE_SCOUT]: { label: 'Scout Drone', code: 'DR', color: '#34d399', speedKmh: 72 },
 });
 
 export const UNIT_STATUS = Object.freeze({
@@ -103,4 +103,27 @@ export const UNIT_STATUS = Object.freeze({
   ENGAGED: 'engaged',
   RETURNING: 'returning',
   STANDBY: 'standby',
+  FAILED: 'failed',
+});
+
+/**
+ * Distinct visual accents for simultaneous fire fronts (Multi-Fire Management).
+ */
+export const FIRE_FRONT_PALETTE = Object.freeze([
+  '#ef4444', // Front A — Crimson
+  '#f97316', // Front B — Orange
+  '#eab308', // Front C — Amber/Gold
+  '#ec4899', // Front D — Magenta
+  '#c084fc', // Front E — Violet
+]);
+
+/**
+ * HACKHERE mission: THE WIND SHIFT emergency disruption event types.
+ */
+export const DISRUPTION_TYPE = Object.freeze({
+  WIND_REVERSAL: 'wind_reversal',
+  WIND_SURGE: 'wind_surge',
+  UNIT_FAILURE: 'unit_failure',
+  SECONDARY_IGNITION: 'secondary_ignition',
+  RESOURCE_LIMIT: 'resource_limit',
 });

@@ -3,6 +3,7 @@ import {
   AreaChart,
   CartesianGrid,
   Legend,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -30,6 +31,8 @@ function TooltipBox({ active, payload, label }) {
 }
 
 export function SpreadTimelineChart({ data = [] }) {
+  const hasBaseline = data.some((d) => d.baseline_burned_ha !== undefined);
+
   return (
     <Panel title="Fire Spread Timeline" subtitle="Burning vs cumulative burned area (10-min steps)">
       <div className="h-[260px] w-full">
@@ -40,8 +43,11 @@ export function SpreadTimelineChart({ data = [] }) {
             <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 11, fill: '#94a3b8' }} unit=" ha" />
             <Tooltip content={<TooltipBox />} />
             <Legend wrapperStyle={{ fontSize: '11px' }} />
-            <Area type="monotone" dataKey="burned_ha" name="Burned Area" stroke={CHART_COLORS.burned} fill="#57534e" fillOpacity={0.35} strokeWidth={2} />
+            <Area type="monotone" dataKey="burned_ha" name="Burned (Actual)" stroke={CHART_COLORS.burned} fill="#57534e" fillOpacity={0.35} strokeWidth={2} />
             <Area type="monotone" dataKey="burning_ha" name="Burning Area" stroke={CHART_COLORS.fire} fill={CHART_COLORS.fire} fillOpacity={0.28} strokeWidth={2} />
+            {hasBaseline && (
+              <Line type="monotone" dataKey="baseline_burned_ha" name="Original Projection" stroke={CHART_COLORS.warning} strokeDasharray="5 4" strokeWidth={1.8} dot={false} />
+            )}
           </AreaChart>
         </ResponsiveContainer>
       </div>
