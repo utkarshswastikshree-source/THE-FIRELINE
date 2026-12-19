@@ -80,7 +80,8 @@ export const agentService = {
   async allocateAgents({
     useDemo = false,
     simulationId = null,
-    payload = {},
+    prediction = null,
+    constraints = null,
   } = {}) {
     if (useDemo) {
       return {
@@ -92,28 +93,68 @@ export const agentService = {
       };
     }
 
-    const { predictions, units, resource_demands, constraints } = payload;
-    if (!simulationId || !Array.isArray(predictions) || !Array.isArray(units) ||
-        !Array.isArray(resource_demands)) {
+    if (
+      !simulationId ||
+      prediction?.available !== true ||
+      prediction?.dataSource !== 'backend' ||
+      !Array.isArray(prediction.predictions) ||
+      !Array.isArray(prediction.resource_demands) ||
+      !Number.isInteger(prediction.timestep) ||
+      !Number.isInteger(prediction.grid_version)
+    ) {
       return {
         success: false,
         agents: null,
         dataSource: 'unavailable',
         endpointPending: false,
-        reason: 'Live allocation requires simulation_id, predictions, registered units, and resource_demands. The resource-demand policy has not yet been finalized, so no guessed values were submitted.',
+        reason: 'Run a fresh live prediction first. Allocation requires its matching resource-demand snapshot and version metadata.',
       };
     }
 
     try {
-      const data = await apiRequest(API_ENDPOINTS.AGENTS_ALLOCATE, {
+      const demandSnapshot = await apiRequest(
+        API_ENDPOINTS.SIMULATION_RESOURCE_DEMANDS(simulationId)
+      );
+      if (
+        demandSnapshot.timestep !== prediction.timestep ||
+        demandSnapshot.grid_version !== prediction.grid_version ||
+        JSON.stringify(demandSnapshot.resource_demands ?? []) !==
+          JSON.stringify(prediction.resource_demands)
+      ) {
+        throw new Error('Resource-demand snapshot is stale. Request a new prediction before allocating.');
+      }
+
+      const units = await apiRequest(API_ENDPOINTS.SIMULATION_UNITS(simulationId));
+      if (!Array.isArray(units) || units.length === 0) {
+        throw new Error('No registered firefighting units are available for allocation.');
+      }
+
+      const allocation = await apiRequest(API_ENDPOINTS.AGENTS_ALLOCATE, {
         method: 'POST',
-        body: { simulation_id: simulationId, predictions, units, resource_demands, constraints },
+        body: {
+          simulation_id: simulationId,
+          timestep: prediction.timestep,
+          grid_version: prediction.grid_version,
+          predictions: prediction.predictions,
+          units: units.map((unit) => ({
+            unit_id: unit.unit_id,
+            unit_type: unit.unit_type,
+            position: unit.position,
+            status: unit.status,
+            speed_mps: unit.speed_mps,
+            capacity: unit.capacity,
+            available_capacity: unit.available_capacity,
+            capacity_unit: unit.capacity_unit,
+          })),
+          resource_demands: demandSnapshot.resource_demands,
+          ...(constraints ? { constraints } : {}),
+        },
       });
       const current = await apiRequest(API_ENDPOINTS.SIMULATION_UNITS(simulationId));
       return {
         success: true,
         agents: current.map(fromBackendUnit).filter(Boolean),
-        allocation: data,
+        allocation,
         dataSource: 'backend',
         endpointPending: false,
       };

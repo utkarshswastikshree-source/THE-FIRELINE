@@ -368,6 +368,7 @@ export function FirelineProvider({ children }) {
           currentStep: current.current_step,
         });
         applySimulationPayload(res);
+        if (res.dataSource === 'backend') setPrediction(null);
       }),
     [applySimulationPayload, isDemoMode, recordHistoryPoint, runExclusive]
   );
@@ -488,15 +489,14 @@ export function FirelineProvider({ children }) {
   );
 
   const allocateAgents = useCallback(
-    ({ agentId = null, target = null, strategy = 'optimised' } = {}) =>
+    () =>
       runExclusive('allocate', async () => {
         const current = simStateRef.current;
         const res = await agentService.allocateAgents({
           useDemo: isDemoMode,
           simulationId: current?.simulation_id,
-          agentId,
-          target,
-          strategy,
+          prediction,
+          constraints: null,
         });
         if (res.agents) {
           setAgents(res.agents);
@@ -518,7 +518,7 @@ export function FirelineProvider({ children }) {
         );
         return res;
       }),
-    [isDemoMode, runExclusive]
+    [isDemoMode, prediction, runExclusive]
   );
 
   const refreshScenarios = useCallback(

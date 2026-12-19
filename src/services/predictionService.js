@@ -56,10 +56,21 @@ export const predictionService = {
           cells: predictionCells,
         },
       });
+      const demandSnapshot = await apiRequest(
+        API_ENDPOINTS.SIMULATION_RESOURCE_DEMANDS(simulationId)
+      );
+      if (
+        demandSnapshot.timestep !== data.timestep ||
+        demandSnapshot.grid_version !== data.grid_version
+      ) {
+        throw new Error('Prediction and resource-demand snapshots do not match.');
+      }
       return {
         available: true,
         ...data,
         predicted_cells: data.predictions ?? [],
+        resource_demands: demandSnapshot.resource_demands ?? [],
+        demand_version: demandSnapshot.version,
         horizon_label: `+${horizonSteps * 10} min`,
         dataSource: 'backend',
         endpointPending: false,
