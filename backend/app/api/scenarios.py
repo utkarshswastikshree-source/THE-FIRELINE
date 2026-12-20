@@ -149,7 +149,7 @@ def compare_scenarios(request: ScenarioCompareRequest):
             results.append(_scenario_result(
                 "baseline",
                 "Baseline (No Intervention)",
-                "No units dispatched. Fire suppression is not simulated.",
+                "No units dispatched; fire spread is simulated without suppression.",
                 [],
                 [],
                 units,
@@ -239,6 +239,5 @@ def compare_scenarios(request: ScenarioCompareRequest):
             "water_used_liters",
             "retardant_drops",
             "firebreak_length_km",
-            "timeline",
         ],
     }
