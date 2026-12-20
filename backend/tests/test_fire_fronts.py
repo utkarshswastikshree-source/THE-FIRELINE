@@ -28,6 +28,7 @@ class FireFrontDetectionTests(unittest.TestCase):
         self.assertEqual(len(fronts), 2)
         self.assertEqual([front["burning_cells"] for front in fronts], [1, 1])
         self.assertEqual({front["sector"] for front in fronts}, {"B2", "C3"})
+        self.assertTrue(all(front["severity"] == "low" for front in fronts))
 
     def test_groups_diagonally_adjacent_burning_cells(self):
         grid = self.make_grid({(10, 10), (11, 11), (11, 10)})
