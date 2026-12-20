@@ -2,22 +2,22 @@ import { Panel } from '../common/Panel';
 
 export function ScenarioDiffTable({ scenarios }) {
   const rows = [
-    { label: 'Burned Area', render: (s) => `${s.burned_area_ha ?? s.burnedAreaHa ?? 0} ha` },
-    { label: 'Protected Area', render: (s) => `${(s.protected_area_ha ?? s.protectedAreaHa ?? 0).toLocaleString()} ha` },
-    { label: 'Containment Time', render: (s) => `${s.containment_time_min ?? s.containmentTimeMin ?? 0} min` },
-    { label: 'Final Containment', render: (s) => `${s.final_containment_pct ?? s.finalContainmentPct ?? 0}%` },
-    { label: 'Resources Consumed', render: (s) => `${s.resources_consumed ?? s.resourceScore ?? 0} idx` },
-    { label: 'Total Travel Distance', render: (s) => `${Number(s.travel_distance_km ?? 0).toFixed(1)} km` },
-    { label: 'Water Discharged', render: (s) => `${((s.water_used_liters ?? s.waterUsedLiters ?? 0) / 1000).toFixed(0)} kL` },
+    { label: 'Burned Area', render: (s) => s.burned_area_ha == null && s.burnedAreaHa == null ? 'Not measured' : `${s.burned_area_ha ?? s.burnedAreaHa} ha` },
+    { label: 'Protected Area', render: (s) => s.protected_area_ha == null && s.protectedAreaHa == null ? 'Not measured' : `${(s.protected_area_ha ?? s.protectedAreaHa).toLocaleString()} ha` },
+    { label: 'Containment Time', render: (s) => s.containment_time_min == null && s.containmentTimeMin == null ? 'Not measured' : `${s.containment_time_min ?? s.containmentTimeMin} min` },
+    { label: 'Final Containment', render: (s) => s.final_containment_pct == null && s.finalContainmentPct == null ? 'Not measured' : `${s.final_containment_pct ?? s.finalContainmentPct}%` },
+    { label: 'Resources Consumed', render: (s) => s.resources_consumed == null && s.resourceScore == null ? '—' : `${s.resources_consumed ?? s.resourceScore} capacity` },
+    { label: 'Total Travel Distance', render: (s) => s.travel_distance_km == null ? '—' : `${Number(s.travel_distance_km).toFixed(1)} km` },
+    { label: 'Water Discharged', render: (s) => s.water_used_liters == null && s.waterUsedLiters == null ? 'Not measured' : `${((s.water_used_liters ?? s.waterUsedLiters) / 1000).toFixed(0)} kL` },
     { label: 'Units Deployed', render: (s) => `${s.units_deployed ?? s.unitsDeployed ?? 0}` },
-    { label: 'Retardant Drops', render: (s) => `${s.retardant_drops ?? s.retardantDrops ?? 0}` },
-    { label: 'Firebreak Constructed', render: (s) => `${Number(s.firebreak_length_km ?? s.firebreakLengthKm ?? 0).toFixed(1)} km` },
+    { label: 'Retardant Drops', render: (s) => s.retardant_drops == null && s.retardantDrops == null ? 'Not measured' : `${s.retardant_drops ?? s.retardantDrops}` },
+    { label: 'Firebreak Constructed', render: (s) => s.firebreak_length_km == null && s.firebreakLengthKm == null ? 'Not measured' : `${Number(s.firebreak_length_km ?? s.firebreakLengthKm).toFixed(1)} km` },
   ];
 
   return (
     <Panel
       title="Side-by-Side Scenario Matrix"
-      subtitle="Contract v1 metrics comparison (POST /api/v1/scenarios/compare)"
+      subtitle="Live dispatch metrics; unsupported wildfire outcome metrics are marked Not measured"
     >
       <div className="overflow-x-auto">
         <table className="w-full text-xs border-collapse">
