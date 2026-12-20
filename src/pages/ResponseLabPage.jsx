@@ -64,7 +64,7 @@ export function ResponseLabPage() {
       )}
       {scenariosSource === 'backend' && (
         <div className="rounded border border-emerald-900/70 bg-emerald-950/20 px-3 py-2 text-[11px] text-emerald-200">
-          LIVE BACKEND COMPARISON — dispatch and allocation metrics only. Fire suppression outcomes are not modelled and are marked Not measured.
+          LIVE COUNTERFACTUAL COMPARISON — dispatch strategies are evaluated on independent copies of the same grid/weather snapshot using a simplified, uncalibrated suppression model. Treat fire outcomes as planning estimates, not operational forecasts.
         </div>
       )}
 
