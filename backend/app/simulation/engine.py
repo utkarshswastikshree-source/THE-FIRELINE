@@ -181,9 +181,15 @@ class SimulationEngine:
 
         # Track whether this run has ever observed ignition, independently
         # of fixed-duration completion status.
+        has_ignited = getattr(state, "has_ignited", False)
         if any(cell.fire_state in ("burning", "burned") for cell in updated_grid):
-            state.has_ignited = True
-        if state.has_ignited and burning == 0 and state.containment_time_minutes is None:
+            has_ignited = True
+        state.has_ignited = has_ignited
+        if (
+            has_ignited
+            and burning == 0
+            and getattr(state, "containment_time_minutes", None) is None
+        ):
             state.containment_time_minutes = state.elapsed_minutes
 
         # Fixed-duration simulations run for the configured number of steps,
@@ -205,7 +211,7 @@ class SimulationEngine:
             "burned_cells": burned,
             "burned_area_m2": state.statistics.burned_area_m2,
             "has_ignited": state.has_ignited,
-            "containment_time_minutes": state.containment_time_minutes,
+            "containment_time_minutes": getattr(state, "containment_time_minutes", None),
             "changed_cells": [
                 cell.model_dump()
                 for cell in updated_grid
