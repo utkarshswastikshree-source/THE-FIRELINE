@@ -307,6 +307,80 @@ class SimulationManager:
         return state
 
 
+    @_synchronized
+    def apply_secondary_ignition(
+        self,
+        simulation_id: str,
+        row: int,
+        col: int,
+        intensity: float = 0.82,
+    ):
+        """Ignite a bounded local cluster and invalidate derived snapshots."""
+        state = self.get_simulation(simulation_id)
+        if state.status != "running":
+            raise ValueError("Secondary ignition requires a running simulation")
+        if not (0 <= row < 64 and 0 <= col < 64):
+            raise ValueError("Ignition coordinates must be inside the 64x64 grid")
+        if not (0 < intensity <= 1):
+            raise ValueError("Ignition intensity must be in (0, 1]")
+
+        updated = []
+        ignited = 0
+        for cell in self.grids[simulation_id]:
+            distance_sq = (cell.row - row) ** 2 + (cell.col - col) ** 2
+            if distance_sq <= 2 and cell.fire_state == "unburned":
+                if cell.vegetation_density <= 0 or cell.moisture >= 0.99:
+                    updated.append(cell)
+                    continue
+                updated.append(cell.model_copy(update={
+                    "fire_state": "burning",
+                    "fire_intensity": intensity,
+                }))
+                ignited += 1
+            else:
+                updated.append(cell)
+
+        if ignited == 0:
+            raise ValueError("Ignition location has no eligible unburned fuel cells")
+
+        self.grids[simulation_id] = updated
+        state.has_ignited = True
+        state.statistics.burning_cells = sum(
+            1 for cell in updated if cell.fire_state == "burning"
+        )
+        state.statistics.burned_cells = sum(
+            1 for cell in updated if cell.fire_state == "burned"
+        )
+        state.statistics.burned_area_m2 = (
+            state.statistics.burned_cells * 100 * 100
+        )
+        self._invalidate_derived_snapshots(simulation_id)
+        return {"ignited_cells": ignited, "grid_version": state.grid_version}
+
+    @_synchronized
+    def apply_resource_limit(self, simulation_id: str, factor: float = 0.65):
+        """Reduce currently available fleet capacity without falsifying consumption."""
+        self.get_simulation(simulation_id)
+        if not (0 < factor <= 1):
+            raise ValueError("Resource limit factor must be in (0, 1]")
+        limited = []
+        for unit in self.units[simulation_id].values():
+            if unit.status == "failed":
+                continue
+            unit.available_capacity = round(unit.available_capacity * factor, 6)
+            limited.append(unit.unit_id)
+        return {"affected_units": limited, "capacity_factor": factor}
+
+    def _invalidate_derived_snapshots(self, simulation_id: str):
+        state = self.simulations[simulation_id]
+        state.grid_version += 1
+        self.predictions[simulation_id] = []
+        self.resource_demands[simulation_id] = []
+        self.prediction_step[simulation_id] = None
+        self.demand_step[simulation_id] = None
+        self.prediction_grid_version[simulation_id] = None
+        self.demand_grid_version[simulation_id] = None
+
     # ----------------------------------
     # START SIMULATION
     # ----------------------------------
