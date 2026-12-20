@@ -99,6 +99,13 @@ class SimulationManager:
             initial_ignited and not initial_burning
         )
 
+        initial_burning_count = sum(
+            1 for cell in grid if cell.fire_state == "burning"
+        )
+        initial_burned_count = sum(
+            1 for cell in grid if cell.fire_state == "burned"
+        )
+
         state = SimulationState(
             simulation_id=simulation_id,
             status="created",
@@ -106,6 +113,13 @@ class SimulationManager:
             environment=deepcopy(weather),
             has_ignited=initial_ignited,
             containment_time_minutes=0 if initial_burned_only else None
+        )
+        # The initial grid is already an observed simulation state. Seed its
+        # counters so analytics and the first UI render agree before step one.
+        state.statistics.burning_cells = initial_burning_count
+        state.statistics.burned_cells = initial_burned_count
+        state.statistics.burned_area_m2 = (
+            initial_burned_count * 100 * 100
         )
 
         self.simulations[simulation_id] = state

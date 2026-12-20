@@ -15,6 +15,11 @@ function saveSimulationId(id) {
   catch { /* Storage may be unavailable; the in-memory session still works. */ }
 }
 
+function clearSavedSimulationId() {
+  try { globalThis.localStorage?.removeItem(ACTIVE_SIMULATION_KEY); }
+  catch { /* Storage may be unavailable; the next request can still create a run. */ }
+}
+
 function toBackendWeather(environment = {}) {
   return {
     temperature: Number(environment.temperature_c ?? 30),
@@ -27,16 +32,26 @@ function toBackendWeather(environment = {}) {
 
 function toBackendGrid() {
   const frame = getDemoSimulationState(0);
-  return frame.cells.flat().map((cell) => ({
-    row: cell.row,
-    col: cell.col,
-    elevation_m: Number(cell.elevation ?? 0),
-    slope_degrees: Number(cell.slope ?? 0),
-    vegetation_density: Number(cell.vegetation_density ?? 0),
-    moisture: Number(cell.moisture ?? 0),
-    fire_state: cell.fire_state ?? 'unburned',
-    fire_intensity: Number(cell.fire_intensity ?? 0),
-  }));
+
+  // The static frame-0 fixture has no active fire. A live simulation needs
+  // explicit ignition sources or the propagation engine has nothing to spread
+  // from. Seed the two documented demo fire-front origins into the backend
+  // initial condition; the demo-only frame generator remains unchanged.
+  const ignitionCells = new Set(['27:21', '42:34']);
+
+  return frame.cells.flat().map((cell) => {
+    const isIgnition = ignitionCells.has(`${cell.row}:${cell.col}`);
+    return {
+      row: cell.row,
+      col: cell.col,
+      elevation_m: Number(cell.elevation ?? 0),
+      slope_degrees: Number(cell.slope ?? 0),
+      vegetation_density: Number(cell.vegetation_density ?? 0),
+      moisture: Number(cell.moisture ?? 0),
+      fire_state: isIgnition ? 'burning' : (cell.fire_state ?? 'unburned'),
+      fire_intensity: isIgnition ? 0.85 : Number(cell.fire_intensity ?? 0),
+    };
+  });
 }
 
 function normalizeGrid(flatGrid = []) {
@@ -136,8 +151,17 @@ export const simulationService = {
     try {
       const activeId = simulationId || getSavedSimulationId();
       if (!activeId) return await createSimulation();
-      const data = await apiRequest(API_ENDPOINTS.SIMULATION_STATE(activeId));
-      return normalizeBackendState(data);
+      try {
+        const data = await apiRequest(API_ENDPOINTS.SIMULATION_STATE(activeId));
+        return normalizeBackendState(data);
+      } catch (err) {
+        // Backend state is in-memory. After a server restart, localStorage can
+        // retain an ID that no longer exists; create a fresh seeded run instead
+        // of silently switching a connected workspace into demo data.
+        if (err?.status !== 404 || simulationId) throw err;
+        clearSavedSimulationId();
+        return await createSimulation();
+      }
     } catch (err) {
       return demoFallback(stepIndex, err);
     }

@@ -310,3 +310,43 @@ class MissionAnalyticsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InitialGridStatisticsTests(unittest.TestCase):
+    def test_initial_fire_counts_are_populated_at_creation(self):
+        manager = SimulationManager()
+        grid = []
+        for row in range(64):
+            for col in range(64):
+                is_burning = (row, col) in {(27, 21), (42, 34)}
+                grid.append(
+                    GridCell(
+                        row=row,
+                        col=col,
+                        elevation_m=100,
+                        slope_degrees=10,
+                        vegetation_density=0.8,
+                        moisture=0.2,
+                        fire_state="burning" if is_burning else "unburned",
+                        fire_intensity=0.85 if is_burning else 0,
+                    )
+                )
+        weather = WeatherConditions(
+            temperature=34.2,
+            humidity=22,
+            wind_speed=28,
+            wind_direction=52,
+            precipitation=0,
+        )
+
+        state = manager.create_simulation(
+            simulation_id="initial-grid-statistics-test",
+            grid=grid,
+            weather=weather,
+            total_steps=18,
+        )
+
+        self.assertEqual(state.statistics.burning_cells, 2)
+        self.assertEqual(state.statistics.burned_cells, 0)
+        self.assertEqual(state.statistics.burned_area_m2, 0)
+        self.assertTrue(state.has_ignited)
