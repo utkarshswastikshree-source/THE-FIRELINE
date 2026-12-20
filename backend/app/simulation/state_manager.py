@@ -735,6 +735,14 @@ class SimulationManager:
 
         state.statistics = type(state.statistics)()
         initial_grid = self.initial_grids[simulation_id]
+        state.statistics.burning_cells = sum(
+            1 for cell in initial_grid if cell.fire_state == "burning"
+        )
+        state.statistics.burned_cells = sum(
+            1 for cell in initial_grid if cell.fire_state == "burned"
+        )
+        state.statistics.burned_area_m2 = state.statistics.burned_cells * 100 * 100
+        state.statistics.active_fire_zones = len(derive_active_fire_fronts(initial_grid))
         initial_burning = any(cell.fire_state == "burning" for cell in initial_grid)
         state.has_ignited = initial_burning or any(
             cell.fire_state == "burned" for cell in initial_grid
