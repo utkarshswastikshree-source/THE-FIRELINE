@@ -170,7 +170,15 @@ export const simulationService = {
         return await createSimulation();
       }
     } catch (err) {
-      return demoFallback(stepIndex, err);
+      // A reachable backend must never silently become demo telemetry when
+      // simulation creation/state retrieval fails. Preserve the failure reason
+      // so the UI can expose the actual API error instead of fake measurements.
+      return {
+        ...demoFallback(stepIndex, err),
+        dataSource: 'unavailable',
+        endpointPending: Boolean(err?.isEndpointMissing),
+        fallbackReason: err?.message || 'Unable to load backend simulation state.',
+      };
     }
   },
 
