@@ -54,6 +54,7 @@ def _scenario_result(scenario_id, name, description, assignments, unassigned, un
         "unassigned_targets": unassigned,
         "summary": {
             "available_units_considered": sum(1 for unit in units if unit["status"] == "available"),
+            "ineligible_units": sum(1 for unit in units if unit["status"] != "available"),
             "units_deployed": len({item["unit_id"] for item in assignments}),
             "assigned_targets": len(assignments),
             "unassigned_targets": len(unassigned),
@@ -183,12 +184,27 @@ def compare_scenarios(request: ScenarioCompareRequest):
                 ["Uses the backend optimiser with route distance, unit status and capacity constraints."],
             ))
 
+    # Report the eligibility picture so a zero-assignment result is
+    # explainable instead of looking like a silently failed comparison.
+    eligible_units = sum(1 for unit in units if unit["status"] == "available")
+    priority_targets = sum(
+        1 for item in predictions if item["risk_category"] in ("critical", "high")
+    )
+    demand_targets = len(demands)
+
     return {
         "simulation_id": request.simulation_id,
         "timestep": snapshot["timestep"],
         "grid_version": snapshot["grid_version"],
         "scenarios": results,
         "comparison_scope": "dispatch_and_allocation_only",
+        "fleet_diagnostics": {
+            "registered_units": len(units),
+            "eligible_available_units": eligible_units,
+            "ineligible_units": len(units) - eligible_units,
+            "high_or_critical_targets": priority_targets,
+            "resource_demand_targets": demand_targets,
+        },
         "unsupported_metrics": [
             "burned_area_ha",
             "protected_area_ha",
