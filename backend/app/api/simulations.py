@@ -172,7 +172,6 @@ def advance_simulation_step(simulation_id: str):
             "simulation": {
                 **state.model_dump(),
                 "update_mode": "delta",
-                "changed_cells": step_result["changed_cells"],
             }
         }
 
