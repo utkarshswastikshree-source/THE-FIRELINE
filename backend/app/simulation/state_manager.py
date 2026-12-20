@@ -5,15 +5,6 @@ from math import isfinite
 from threading import RLock
 from typing import Dict, List, Optional
 
-
-def _synchronized(method):
-    """Serialize state reads/writes so analytics can capture one consistent snapshot."""
-    @wraps(method)
-    def wrapper(self, *args, **kwargs):
-        with self._lock:
-            return method(self, *args, **kwargs)
-    return wrapper
-
 from app.models.environment import GridCell
 from app.models.simulation import (
     SimulationState,
@@ -24,6 +15,15 @@ from app.models.agents import (
     AllocationAssignment,
     SimulationUnit
 )
+
+
+def _synchronized(method):
+    """Serialize state reads/writes so analytics can capture one consistent snapshot."""
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 class SimulationManager:
