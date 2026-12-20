@@ -384,7 +384,24 @@ export function FirelineProvider({ children }) {
         });
         applySimulationPayload(res);
         if (res.dataSource === 'backend') {
-          setPrediction(null);
+          // A prediction belongs to an exact timestep/grid version. Do not leave
+          // the dashboard with an empty distribution after every simulation step:
+          // reload the authoritative grid, then request a matching fresh prediction.
+          const refreshedState = await simulationService.getState({
+            useDemo: false,
+            simulationId: res.simulation_id,
+          });
+          applySimulationPayload(refreshedState, { forceFullGrid: true });
+
+          const predictionResult = await predictionService.requestPrediction({
+            useDemo: false,
+            simulationId: refreshedState.simulation_id,
+            currentStep: refreshedState.current_step,
+            horizonSteps: 2,
+            cells: refreshedState.cells,
+            environment: refreshedState.environment,
+          });
+          setPrediction(predictionResult);
           await refreshAnalytics(res.simulation_id);
         }
       }),
