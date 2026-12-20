@@ -90,8 +90,10 @@ class SimulationEngine:
 
                     distance = math.sqrt(dr * dr + dc * dc)
 
+                    # dr/dc point from the target cell back to the burning
+                    # neighbour. Reverse that vector to measure spread direction.
                     alignment = (
-                        dr * wind_row + dc * wind_col
+                        -dr * wind_row - dc * wind_col
                     ) / distance
 
                     directional_factor = max(
