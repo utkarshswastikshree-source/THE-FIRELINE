@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - integration/mission-analytics-api
+      - submission/wind-shift-integrated
     paths:
       - "src/**"
       - "public/**"
