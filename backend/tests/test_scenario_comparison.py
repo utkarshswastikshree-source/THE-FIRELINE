@@ -73,6 +73,8 @@ class ScenarioComparisonTests(unittest.TestCase):
         self.assertEqual(result["comparison_scope"], "dispatch_allocation_and_simplified_counterfactual_fire_spread")
         self.assertIsNotNone(result["scenarios"][0]["burned_area_ha"])
         self.assertTrue(all(item["timeline"] for item in result["scenarios"]))
+        self.assertTrue(all(item["final_containment_pct"] in (0.0, 100.0) for item in result["scenarios"]))
+        self.assertTrue(all(item["firebreak_length_km"] == 0.0 for item in result["scenarios"]))
         self.assertEqual(result["scenarios"][0]["fire_model"]["calibration"], "uncalibrated_planning_assumption")
         self.assertEqual(result["scenarios"][0]["units_deployed"], 0)
         self.assertEqual(result["scenarios"][1]["units_deployed"], 1)
