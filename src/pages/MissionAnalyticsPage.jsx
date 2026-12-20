@@ -91,6 +91,17 @@ export function MissionAnalyticsPage() {
       </div>
 
       {isLive && (
+        <Panel title="Optimization telemetry" subtitle="Measured optimizer execution time and successfully applied emergency reallocations.">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-slate-300">
+            <div className="rounded border border-slate-800 p-3">Successful reallocations<br /><span className="text-lg font-semibold text-white">{analytics?.optimization?.reallocation_count ?? '—'}</span></div>
+            <div className="rounded border border-slate-800 p-3">Total optimizer time<br /><span className="text-lg font-semibold text-white">{analytics?.optimization?.total_replanning_time_ms == null ? '—' : `${analytics.optimization.total_replanning_time_ms.toFixed(2)} ms`}</span></div>
+            <div className="rounded border border-slate-800 p-3">Average optimizer time<br /><span className="text-lg font-semibold text-white">{analytics?.optimization?.average_replanning_time_ms == null ? '—' : `${analytics.optimization.average_replanning_time_ms.toFixed(2)} ms`}</span></div>
+            <div className="rounded border border-slate-800 p-3">Last optimizer time<br /><span className="text-lg font-semibold text-white">{analytics?.optimization?.last_replanning_time_ms == null ? '—' : `${analytics.optimization.last_replanning_time_ms.toFixed(2)} ms`}</span></div>
+          </div>
+        </Panel>
+      )}
+
+      {isLive && (
         <Panel title="Metrics awaiting backend instrumentation" subtitle="These values are deliberately not estimated from incomplete data.">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-slate-300">
             <div className="rounded border border-slate-800 p-3">Containment time<br /><span className="text-slate-500">Requires a validated containment criterion.</span></div>
