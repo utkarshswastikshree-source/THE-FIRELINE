@@ -33,15 +33,30 @@ function toBackendUnit(agent) {
 }
 
 function fromBackendUnit(unit) {
+  const backendStatus = String(unit.status || 'available').toLowerCase();
+  const status = backendStatus === 'deployed' ? 'engaged' : backendStatus;
+  const assignedTask = (() => {
+    if (backendStatus === 'failed') return 'Unit unavailable — failed';
+    if (backendStatus === 'returning') return 'Returning / cooldown';
+    if (backendStatus === 'deployed') {
+      return unit.assigned_target
+        ? 'Engaged — assigned to response target'
+        : 'Engaged — target not reported by backend';
+    }
+    return unit.assigned_target
+      ? 'Available — target metadata present'
+      : 'Available';
+  })();
+
   return normalizeAgent({
     id: unit.unit_id,
     callsign: unit.unit_id,
     type: unit.unit_type,
     position: unit.position,
     target_position: unit.assigned_target,
-    status: unit.status === 'deployed' ? 'engaged' : unit.status,
+    status,
     capacity: unit.available_capacity,
-    assigned_task: unit.assigned_target ? 'Assigned to response target' : 'Available',
+    assigned_task: assignedTask,
   });
 }
 
