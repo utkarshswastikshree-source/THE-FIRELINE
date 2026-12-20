@@ -4,7 +4,10 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from app.api.simulations import EmergencyEventRequest, apply_emergency_event
-from app.models.agents import AgentPosition, AllocationUnit
+from app.api.predictions import create_prediction
+from app.api.agents import allocate_agents
+from app.models.agents import AgentPosition, AllocationRequest, AllocationUnit
+from app.models.prediction import PredictionRequest
 from app.models.environment import GridCell
 from app.models.simulation import WeatherConditions
 from app.simulation.state_manager import SimulationManager
@@ -83,6 +86,46 @@ class EmergencyEventTests(unittest.TestCase):
     def test_secondary_ignition_requires_coordinates(self):
         with self.assertRaises(HTTPException) as raised:
             self.call_event(EmergencyEventRequest(type="secondary_ignition"))
+        self.assertEqual(raised.exception.status_code, 409)
+
+
+    def test_event_prediction_allocation_workflow_rejects_stale_snapshot(self):
+        self.call_event(EmergencyEventRequest(type="secondary_ignition", row=10, col=10))
+        state = self.manager.get_simulation("event-test")
+        request = PredictionRequest(
+            simulation_id="event-test",
+            weather=state.environment.model_dump(),
+            cells=[{
+                "row": cell.row, "col": cell.col,
+                "vegetation_density": cell.vegetation_density,
+                "moisture": cell.moisture,
+                "fire_intensity": cell.fire_intensity,
+            } for cell in self.manager.grids["event-test"]],
+        )
+        with patch("app.api.predictions.simulation_manager", self.manager):
+            prediction = create_prediction(request)
+        demand_snapshot = self.manager.get_resource_demands("event-test")
+        self.assertEqual(prediction.grid_version, state.grid_version)
+        self.assertEqual(demand_snapshot["grid_version"], state.grid_version)
+        units = self.manager.get_units("event-test")
+        allocation_request = AllocationRequest(
+            simulation_id="event-test",
+            timestep=prediction.timestep,
+            grid_version=prediction.grid_version,
+            predictions=[item.model_dump() for item in prediction.predictions],
+            units=[AllocationUnit.model_validate(
+                unit.model_dump(include=set(AllocationUnit.model_fields.keys()))
+            ) for unit in units],
+            resource_demands=demand_snapshot["resource_demands"],
+        )
+        with patch("app.api.agents.simulation_manager", self.manager):
+            allocation = allocate_agents(allocation_request)
+        self.assertEqual(allocation.summary.total_units, 1)
+
+        self.call_event(EmergencyEventRequest(type="wind_reversal"))
+        with patch("app.api.agents.simulation_manager", self.manager):
+            with self.assertRaises(HTTPException) as raised:
+                allocate_agents(allocation_request)
         self.assertEqual(raised.exception.status_code, 409)
 
     def test_event_rejected_when_simulation_not_running(self):
