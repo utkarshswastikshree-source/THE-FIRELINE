@@ -24,7 +24,7 @@ def _optimise_and_record_duration(**optimizer_args):
     """Run one optimizer execution and record its measured duration in ms."""
     simulation_id = optimizer_args["simulation_id"]
     started_at = time.perf_counter()
-    result = _optimise_and_record_duration(**optimizer_args)
+    result = optimise_allocations(**optimizer_args)
     duration_ms = (time.perf_counter() - started_at) * 1000.0
     # Record every completed optimizer execution independently of whether it
     # ultimately produces an assignment; successful reallocations are counted
