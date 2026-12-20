@@ -267,13 +267,26 @@ export function FirelineProvider({ children }) {
     }
   }, []);
 
+  const analyticsRequestRef = useRef(0);
+
   const refreshAnalytics = useCallback(async (simulationId = simStateRef.current?.simulation_id) => {
+    if (!simulationId) return null;
+
+    const requestId = analyticsRequestRef.current + 1;
+    analyticsRequestRef.current = requestId;
     const current = simStateRef.current;
     const result = await resourceService.getMissionAnalytics({
       useDemo: current?.dataSource === 'demo' || isDemoMode,
       simulationId,
     });
-    setAnalytics(result);
+
+    // Ignore responses from older requests or simulations that are no longer active.
+    if (
+      analyticsRequestRef.current === requestId &&
+      simStateRef.current?.simulation_id === simulationId
+    ) {
+      setAnalytics(result);
+    }
     return result;
   }, [isDemoMode]);
   const startSimulation = useCallback(
