@@ -32,7 +32,7 @@ function toBackendUnit(agent) {
     speed_mps: UNIT_SPEED_MPS[agent.type] ?? 1.2,
     capacity,
     available_capacity: capacity,
-    capacity_unit: 'litres',
+    capacity_unit: 'capacity_points',
   };
 }
 
