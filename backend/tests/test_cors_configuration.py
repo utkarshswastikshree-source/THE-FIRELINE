@@ -13,8 +13,8 @@ class CorsConfigurationTests(unittest.TestCase):
             None,
         )
         self.assertIsNotNone(cors)
-        self.assertIn("http://localhost:5173", cors.options["allow_origins"])
-        self.assertIn("http://127.0.0.1:5173", cors.options["allow_origins"])
+        self.assertIn("http://localhost:5173", cors.kwargs["allow_origins"])
+        self.assertIn("http://127.0.0.1:5173", cors.kwargs["allow_origins"])
 
 
 if __name__ == "__main__":
