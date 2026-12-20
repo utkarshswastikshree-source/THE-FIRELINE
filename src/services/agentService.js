@@ -11,11 +11,15 @@ const UNIT_SPEED_MPS = {
 };
 
 function toBackendUnit(agent) {
-  const status = ['standby', 'available'].includes(String(agent.status).toLowerCase())
-    ? 'available'
-    : String(agent.status).toLowerCase() === 'returning'
+  // Demo roster statuses describe the illustrative demo's current assignments.
+  // When seeding a new backend simulation, register operational units as
+  // available so the backend can make the first real dispatch decision.
+  const rawStatus = String(agent.status).toLowerCase();
+  const status = rawStatus === 'failed'
+    ? 'failed'
+    : rawStatus === 'returning'
       ? 'returning'
-      : 'deployed';
+      : 'available';
   const capacity = Math.max(0, Number(agent.capacity ?? 0));
   return {
     unit_id: String(agent.id),
