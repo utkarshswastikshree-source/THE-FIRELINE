@@ -1,5 +1,5 @@
 
-from typing import List, Optional
+from typing import List, Optional, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
@@ -38,6 +38,19 @@ class SimulationCreateRequest(BaseModel):
         default=None,
         gt=0
     )
+
+
+class EmergencyEventRequest(BaseModel):
+    type: Literal[
+        "wind_reversal",
+        "wind_surge",
+        "unit_failure",
+        "secondary_ignition",
+        "resource_limit",
+    ]
+    unit_id: Optional[str] = None
+    row: Optional[int] = Field(default=None, ge=0, le=63)
+    col: Optional[int] = Field(default=None, ge=0, le=63)
 
 
 # ----------------------------------
@@ -298,6 +311,60 @@ def get_simulation_resource_demands(simulation_id: str):
             status_code=404,
             detail="Simulation or resource-demand snapshot not found"
         )
+
+# Emergency disruption events. Mutations are applied to the live backend state.
+@router.post("/{simulation_id}/events")
+def apply_emergency_event(simulation_id: str, request: EmergencyEventRequest):
+    try:
+        state = simulation_manager.get_simulation(simulation_id)
+        if state.status != "running":
+            raise ValueError("Emergency events require a running simulation")
+
+        event_data = {"type": request.type}
+        if request.type == "wind_reversal":
+            weather = state.environment.model_copy(update={
+                "wind_direction": (state.environment.wind_direction + 180) % 360
+            })
+            simulation_manager.update_weather(simulation_id, weather)
+            event_data["wind_direction"] = weather.wind_direction
+        elif request.type == "wind_surge":
+            weather = state.environment.model_copy(update={
+                "wind_speed": state.environment.wind_speed + 22,
+                "humidity": max(8, state.environment.humidity - 4),
+            })
+            simulation_manager.update_weather(simulation_id, weather)
+            event_data["wind_speed"] = weather.wind_speed
+            event_data["humidity"] = weather.humidity
+        elif request.type == "secondary_ignition":
+            if request.row is None or request.col is None:
+                raise ValueError("Secondary ignition requires row and col")
+            event_data.update(simulation_manager.apply_secondary_ignition(
+                simulation_id, request.row, request.col
+            ))
+        elif request.type == "resource_limit":
+            event_data.update(simulation_manager.apply_resource_limit(
+                simulation_id, factor=0.65
+            ))
+        elif request.type == "unit_failure":
+            if not request.unit_id:
+                raise ValueError("Unit failure requires unit_id")
+            failed = simulation_manager.mark_unit_failed(
+                simulation_id, request.unit_id
+            )
+            event_data["unit"] = failed.model_dump()
+
+        return {
+            "simulation": build_response(simulation_id),
+            "event": event_data,
+            "reallocation_performed": False,
+            "message": (
+                "Event applied. Re-run prediction and allocation against the "
+                "new state before dispatching resources."
+            ),
+        }
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+
 
 # M3: Read-only Mission Analytics v1 endpoint.
 @router.get(
