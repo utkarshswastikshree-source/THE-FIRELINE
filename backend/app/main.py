@@ -97,4 +97,8 @@ def serve_frontend(frontend_path: str):
     if requested_file.is_file():
         return FileResponse(requested_file)
 
+    # A missing asset should return 404, not the SPA HTML document.
+    if Path(frontend_path).suffix:
+        raise HTTPException(status_code=404, detail="Frontend asset not found")
+
     return FileResponse(FRONTEND_INDEX)
