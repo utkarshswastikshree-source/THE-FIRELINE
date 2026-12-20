@@ -1,4 +1,5 @@
 
+import time
 from typing import List
 
 from fastapi import APIRouter, HTTPException
@@ -17,6 +18,19 @@ from app.optimisation.response_optimizer import (
 )
 
 from app.simulation.state_manager import simulation_manager
+
+
+def _optimise_and_record_duration(**optimizer_args):
+    """Run one optimizer execution and record its measured duration in ms."""
+    simulation_id = optimizer_args["simulation_id"]
+    started_at = time.perf_counter()
+    result = _optimise_and_record_duration(**optimizer_args)
+    duration_ms = (time.perf_counter() - started_at) * 1000.0
+    # Record every completed optimizer execution independently of whether it
+    # ultimately produces an assignment; successful reallocations are counted
+    # separately only after persistent assignments are applied.
+    simulation_manager.record_replanning_duration(simulation_id, duration_ms)
+    return result
 
 
 # ----------------------------------
@@ -154,7 +168,7 @@ def allocate_agents(
             else None
         )
 
-        result = optimise_allocations(
+        result = _optimise_and_record_duration(
             simulation_id=request.simulation_id,
             predictions=predictions,
             units=optimizer_units,
@@ -259,7 +273,7 @@ def fail_simulation_unit(
                             for active in persistent_units
                         ]
 
-                        result = optimise_allocations(
+                        result = _optimise_and_record_duration(
                             simulation_id=simulation_id,
                             predictions=target_predictions,
                             units=optimizer_units,
