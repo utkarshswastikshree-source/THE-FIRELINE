@@ -57,8 +57,12 @@ class RiskPredictionTests(unittest.TestCase):
             generate_prediction_response("sim", self.weather, [])
 
     def test_environmental_wind_unit_is_kmh(self):
-        cells = [{"row": 0, "col": 0, "vegetation_density": .5, "moisture": .5, "fire_intensity": 0}]
-        response = generate_prediction_response("sim", self.weather, cells * 4096)
+        cells = [
+            {"row": row, "col": col, "vegetation_density": .5,
+             "moisture": .5, "fire_intensity": 0.0}
+            for row in range(64) for col in range(64)
+        ]
+        response = generate_prediction_response("sim", self.weather, cells)
         wind = next(item for item in response["environmental_drivers"] if item["factor"] == "wind_speed")
         self.assertEqual(wind["unit"], "km/h")
 
