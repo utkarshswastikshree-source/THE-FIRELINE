@@ -48,6 +48,9 @@ class CounterfactualSimulatorTests(unittest.TestCase):
         self.assertEqual(len(baseline["timeline"]), len(set(
             point["minute"] for point in baseline["timeline"]
         )))
+        self.assertIsNone(baseline["protected_area_ha"])
+        self.assertEqual(baseline["firebreak_length_km"], 0.0)
+        self.assertIn(baseline["final_containment_pct"], (0.0, 100.0))
         # Inputs are immutable; every strategy can safely reuse the same snapshot.
         self.assertEqual(
             sum(1 for cell in self.grid if cell["fire_state"] == "burning"),
@@ -56,8 +59,13 @@ class CounterfactualSimulatorTests(unittest.TestCase):
 
     def test_empty_fire_grid_has_zero_burned_area(self):
         no_fire = [dict(cell, fire_state="unburned", fire_intensity=0.0) for cell in self.grid]
+        no_fire[0]["protected_asset"] = True
+        no_fire[1]["fire_state"] = "firebreak"
         result = simulate_counterfactual(no_fire, self.weather, 10, [])
         self.assertEqual(result["burned_area_ha"], 0)
+        self.assertEqual(result["protected_area_ha"], 1.0)
+        self.assertEqual(result["firebreak_length_km"], 0.1)
+        self.assertEqual(result["final_containment_pct"], 100.0)
         self.assertEqual(result["timeline"], [{"minute": 0, "burned_ha": 0.0}])
 
 
