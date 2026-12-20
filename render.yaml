@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: the-fireline
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: deploy/single-render-web-service
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: commit
