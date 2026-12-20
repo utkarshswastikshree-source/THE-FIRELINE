@@ -121,11 +121,11 @@ export function FirelineProvider({ children }) {
       if (!payload) return;
 
       setSimState((prev) => {
-        const hasChangedCells =
+        const isDeltaUpdate =
           !forceFullGrid &&
-          prev?.cells &&
-          Array.isArray(payload.changed_cells) &&
-          payload.changed_cells.length > 0;
+          payload.update_mode === 'delta' &&
+          Array.isArray(payload.changed_cells);
+        const hasChangedCells = isDeltaUpdate && Array.isArray(prev?.cells);
 
         const nextCells = hasChangedCells
           ? mergeChangedCells(prev.cells, payload.changed_cells)
@@ -150,8 +150,8 @@ export function FirelineProvider({ children }) {
           cells: nextCells,
           agents: nextAgents,
           statistics: nextStats,
-          last_merge_count: hasChangedCells ? payload.changed_cells.length : 0,
-          update_mode: hasChangedCells ? 'delta' : 'full',
+          last_merge_count: isDeltaUpdate ? payload.changed_cells.length : 0,
+          update_mode: isDeltaUpdate ? 'delta' : 'full',
         };
 
         if (payload.environment) {
