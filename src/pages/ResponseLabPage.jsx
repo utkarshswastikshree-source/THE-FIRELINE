@@ -57,13 +57,15 @@ export function ResponseLabPage() {
   return (
     <div className="space-y-4 max-w-[1600px] mx-auto">
       {scenariosSource === 'demo' && (
-        <DemoBanner
-          message={
-            scenariosPending
-              ? 'POST /api/v1/scenarios/compare is not yet implemented on backend — showing static Demo Mode counterfactual fixtures.'
-              : 'Counterfactual Demo Fixtures — compare baseline, manual, and optimised illustrative strategies.'
-          }
-        />
+        <DemoBanner message="DEMO DATA — illustrative scenario fixtures; not live simulation results." />
+      )}
+      {scenariosSource === 'backend-unavailable' && (
+        <DemoBanner message="LIVE COMPARISON UNAVAILABLE — generate or refresh a current prediction before comparing strategies. No demo results are substituted." />
+      )}
+      {scenariosSource === 'backend' && (
+        <div className="rounded border border-emerald-900/70 bg-emerald-950/20 px-3 py-2 text-[11px] text-emerald-200">
+          LIVE BACKEND COMPARISON — dispatch and allocation metrics only. Fire suppression outcomes are not modelled and are marked Not measured.
+        </div>
       )}
 
       {/* Agent Allocation Bar */}
