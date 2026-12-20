@@ -12,6 +12,13 @@ class SimulationEngine:
         self.manager = manager
 
     def advance_step(self, simulation_id):
+        lock = getattr(self.manager, "_lock", None)
+        if lock is None:
+            return self._advance_step_locked(simulation_id)
+        with lock:
+            return self._advance_step_locked(simulation_id)
+
+    def _advance_step_locked(self, simulation_id):
 
         state = self.manager.get_simulation(simulation_id)
 
@@ -172,6 +179,13 @@ class SimulationEngine:
             burned * self.CELL_SIZE_METERS ** 2
         )
 
+        # Track whether this run has ever observed ignition, independently
+        # of fixed-duration completion status.
+        if any(cell.fire_state in ("burning", "burned") for cell in updated_grid):
+            state.has_ignited = True
+        if state.has_ignited and burning == 0 and state.containment_time_minutes is None:
+            state.containment_time_minutes = state.elapsed_minutes
+
         # Fixed-duration simulations run for the configured number of steps,
         # even when no fire is currently burning (e.g. before ignition).
         if state.total_steps is not None:
@@ -190,6 +204,8 @@ class SimulationEngine:
             "burning_cells": burning,
             "burned_cells": burned,
             "burned_area_m2": state.statistics.burned_area_m2,
+            "has_ignited": state.has_ignited,
+            "containment_time_minutes": state.containment_time_minutes,
             "changed_cells": [
                 cell.model_dump()
                 for cell in updated_grid
