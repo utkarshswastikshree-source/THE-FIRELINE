@@ -1,16 +1,18 @@
 /**
- * Base HTTP client for THE FIRELINE FastAPI backend (port 8000 by default).
- * Configured strictly via VITE_API_BASE_URL=http://localhost:8000.
+ * Base HTTP client for THE FIRELINE FastAPI backend.
  *
- * Verified backend health response in team/main:backend/app/main.py:
- *   GET /api/v1/health -> { "status": "healthy", "backend": "operational" }
+ * In local Vite development, requests go to the local FastAPI server.
+ * In the single-service production deployment, an empty base URL makes
+ * requests same-origin (for example, /api/v1/health).
  */
 
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
-).replace(/\/+$/, '');
+const defaultApiBaseUrl = import.meta.env.DEV ? 'http://localhost:8000' : '';
 
-export const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS || 4000);
+export const API_BASE_URL = String(
+  import.meta.env.VITE_API_BASE_URL ?? defaultApiBaseUrl
+).replace(/\\/+$/, '');
+
+export const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS || 10000);
 export const FORCE_DEMO_MODE =
   String(import.meta.env.VITE_FORCE_DEMO_MODE || 'false').toLowerCase() === 'true';
 
@@ -56,6 +58,7 @@ export async function apiRequest(path, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const onExternalAbort = () => controller.abort();
+
   if (externalSignal) {
     if (externalSignal.aborted) {
       clearTimeout(timer);
@@ -63,23 +66,35 @@ export async function apiRequest(path, options = {}) {
     }
     externalSignal.addEventListener('abort', onExternalAbort, { once: true });
   }
+
   try {
     const response = await fetch(url, {
       method,
-      headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      headers: {
+        Accept: 'application/json',
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...headers,
+      },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
+
     if (!response.ok) {
       const errorText = await response.text().catch(() => '');
       const isEndpointMissing = response.status === 404 || response.status === 405;
-      throw new ApiError(errorText || `Backend responded with HTTP ${response.status}`, { status: response.status, url, isEndpointMissing });
+      throw new ApiError(
+        errorText || `Backend responded with HTTP ${response.status}`,
+        { status: response.status, url, isEndpointMissing }
+      );
     }
+
     if (response.status === 204) return null;
     return await response.json();
   } catch (err) {
     if (err instanceof ApiError) throw err;
-    const message = err?.name === 'AbortError' ? `Request timed out after ${timeoutMs}ms` : err?.message || 'Network/CORS error reaching FastAPI backend';
+    const message = err?.name === 'AbortError'
+      ? `Request timed out after ${timeoutMs}ms`
+      : err?.message || 'Network/CORS error reaching FastAPI backend';
     throw new ApiError(message, { url, cause: err });
   } finally {
     clearTimeout(timer);
@@ -89,14 +104,38 @@ export async function apiRequest(path, options = {}) {
 
 /** Probe FastAPI /api/v1/health. */
 export async function checkBackendHealth() {
-  if (FORCE_DEMO_MODE) return { connected: false, mode: 'demo', baseUrl: API_BASE_URL, reason: 'VITE_FORCE_DEMO_MODE=true' };
+  if (FORCE_DEMO_MODE) {
+    return {
+      connected: false,
+      mode: 'demo',
+      baseUrl: API_BASE_URL,
+      reason: 'VITE_FORCE_DEMO_MODE=true',
+    };
+  }
+
   try {
     const started = performance.now();
-    const payload = await apiRequest(API_ENDPOINTS.HEALTH, { timeoutMs: 2500 });
+    const payload = await apiRequest(API_ENDPOINTS.HEALTH, { timeoutMs: 10000 });
     const latencyMs = Math.round(performance.now() - started);
-    const healthy = payload?.status === 'healthy' || payload?.status === 'ok' || payload?.backend === 'operational';
-    return { connected: healthy, mode: healthy ? 'backend' : 'demo', baseUrl: API_BASE_URL, latencyMs, backendState: payload?.backend || payload?.status || 'unknown', payload, reason: healthy ? null : 'Unexpected health payload' };
+    const healthy = payload?.status === 'healthy'
+      || payload?.status === 'ok'
+      || payload?.backend === 'operational';
+
+    return {
+      connected: healthy,
+      mode: healthy ? 'backend' : 'demo',
+      baseUrl: API_BASE_URL,
+      latencyMs,
+      backendState: payload?.backend || payload?.status || 'unknown',
+      payload,
+      reason: healthy ? null : 'Unexpected health payload',
+    };
   } catch (err) {
-    return { connected: false, mode: 'demo', baseUrl: API_BASE_URL, reason: err?.message || 'Backend unreachable (check server & CORS)' };
+    return {
+      connected: false,
+      mode: 'demo',
+      baseUrl: API_BASE_URL,
+      reason: err?.message || 'Backend unreachable',
+    };
   }
 }
