@@ -67,11 +67,11 @@ export function ScenarioComparisonChart({ scenarios }) {
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
       <Panel
         title="Burned Area Progression (Counterfactual)"
-        subtitle="Unavailable until suppression effects are modelled"
+        subtitle="Independent scenario runs from the same snapshot; simplified uncalibrated suppression model"
       >
         {timelineData.length === 0 ? (
           <div className="h-[260px] flex items-center justify-center text-center text-xs text-slate-400">
-            No counterfactual fire timeline is available. The current engine does not simulate suppression effects.
+            No fire progression points were produced for this snapshot.
           </div>
         ) : (
         <div className="h-[260px] w-full">
