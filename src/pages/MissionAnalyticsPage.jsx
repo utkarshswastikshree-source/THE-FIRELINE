@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Activity, Clock, Droplets, ShieldCheck, Users } from 'lucide-react';
 import { MetricCard } from '../components/common/MetricCard';
 import { Panel } from '../components/common/Panel';
@@ -21,7 +22,15 @@ export function MissionAnalyticsPage() {
     agents,
     prediction,
     statistics,
+    refreshAnalytics,
   } = useFireline();
+
+  // Refresh on page entry so analytics reflect the latest backend snapshot.
+  useEffect(() => {
+    if (simState?.simulation_id) {
+      refreshAnalytics(simState.simulation_id);
+    }
+  }, [refreshAnalytics, simState?.simulation_id]);
 
   if (!analytics) {
     return <div className="text-xs font-mono text-slate-400 p-4">Loading mission analytics…</div>;
@@ -83,20 +92,63 @@ export function MissionAnalyticsPage() {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {isLive ? (
-          <Panel title="Containment Trajectory" subtitle="Awaiting a validated containment metric from the backend.">
-            <div className="h-[220px] flex items-center justify-center text-xs text-slate-500">Containment progression is not yet reported by the live simulation API.</div>
+          <Panel title="Containment Status" subtitle="Based on observed ignition and active-fire state.">
+            <div className="h-[220px] flex flex-col items-center justify-center gap-2 text-center">
+              <div className="text-2xl font-semibold text-slate-100">
+                {analytics?.fire?.containment_time_minutes == null
+                  ? 'Not contained'
+                  : `${analytics.fire.containment_time_minutes} min`}
+              </div>
+              <div className="max-w-sm text-xs text-slate-500">
+                {analytics?.fire?.containment_time_minutes == null
+                  ? 'Containment time is recorded only after an observed ignition has no remaining burning cells. Fixed-duration completion does not count as containment.'
+                  : 'First recorded simulation time at which active burning reached zero after ignition.'}
+              </div>
+            </div>
           </Panel>
         ) : <ContainmentChart data={timelineData} />}
         <RiskDistributionChart data={riskDistribution} />
       </div>
 
       {isLive && (
-        <Panel title="Metrics awaiting backend instrumentation" subtitle="These values are deliberately not estimated from incomplete data.">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-slate-300">
-            <div className="rounded border border-slate-800 p-3">Containment time<br /><span className="text-slate-500">Requires a validated containment criterion.</span></div>
-            <div className="rounded border border-slate-800 p-3">Protected area<br /><span className="text-slate-500">Requires protected-zone geometry and fire outcome.</span></div>
-            <div className="rounded border border-slate-800 p-3">Resource consumption<br /><span className="text-slate-500">{analytics?.resources?.consumed_capacity == null ? 'Not measured by backend yet.' : `${analytics.resources.consumed_capacity} ${analytics.resources.capacity_unit || ''} consumed.`}</span></div>
-            <div className="rounded border border-slate-800 p-3">Travel distance<br /><span className="text-slate-500">{analytics?.movement?.cumulative_distance_m == null ? 'Actual movement telemetry pending.' : `${(analytics.movement.cumulative_distance_m / 1000).toFixed(2)} km actual travel.`}</span></div>
+        <Panel title="Resource & Optimization Metrics" subtitle="Backend-reported run-scoped measurements; unavailable values remain unreported.">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs text-slate-300">
+            <div className="rounded border border-slate-800 p-3">
+              Resource consumption<br />
+              <span className="text-slate-100 font-semibold">
+                {analytics?.resources?.consumed_capacity == null
+                  ? unavailable
+                  : `${analytics.resources.consumed_capacity} ${analytics.resources.capacity_unit || ''}`}
+              </span>
+            </div>
+            <div className="rounded border border-slate-800 p-3">
+              Successful reallocations<br />
+              <span className="text-slate-100 font-semibold">{analytics?.optimization?.reallocation_count ?? unavailable}</span>
+            </div>
+            <div className="rounded border border-slate-800 p-3">
+              Total replanning time<br />
+              <span className="text-slate-100 font-semibold">
+                {analytics?.optimization?.total_replanning_time_ms == null ? unavailable : `${analytics.optimization.total_replanning_time_ms} ms`}
+              </span>
+            </div>
+            <div className="rounded border border-slate-800 p-3">
+              Average replanning time<br />
+              <span className="text-slate-100 font-semibold">
+                {analytics?.optimization?.average_replanning_time_ms == null ? unavailable : `${analytics.optimization.average_replanning_time_ms} ms`}
+              </span>
+            </div>
+            <div className="rounded border border-slate-800 p-3">
+              Last replanning time<br />
+              <span className="text-slate-100 font-semibold">
+                {analytics?.optimization?.last_replanning_time_ms == null ? unavailable : `${analytics.optimization.last_replanning_time_ms} ms`}
+              </span>
+            </div>
+            <div className="rounded border border-slate-800 p-3">
+              Protected area<br />
+              <span className="text-slate-500">
+                {analytics?.protection?.protected_area_ha == null ? 'Not measured — protected zones are not configured.' : `${analytics.protection.protected_area_ha} ha`}
+              </span>
+            </div>
           </div>
         </Panel>
       )}
