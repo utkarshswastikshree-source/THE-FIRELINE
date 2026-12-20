@@ -196,10 +196,9 @@ export function FirelineProvider({ children }) {
       setError(null);
       try {
         const stateRes = await simulationService.getState({ useDemo, stepIndex: 0 });
-        const [envRes, agentRes, scenarioRes, predRes, analyticsRes] = await Promise.all([
+        const [envRes, agentRes, predRes, analyticsRes] = await Promise.all([
           environmentService.getEnvironment({ useDemo, stepIndex: 0 }),
           agentService.getAgents({ useDemo, stepIndex: 0, simulationId: stateRes.simulation_id }),
-          scenarioService.compareScenarios({ useDemo }),
           predictionService.requestPrediction({
             useDemo,
             simulationId: stateRes.simulation_id,
@@ -209,6 +208,12 @@ export function FirelineProvider({ children }) {
           }),
           resourceService.getMissionAnalytics({ useDemo, simulationId: stateRes.simulation_id }),
         ]);
+        // Prediction generation stores the versioned prediction + demand snapshots
+        // required by the read-only backend comparison endpoint.
+        const scenarioRes = await scenarioService.compareScenarios({
+          useDemo,
+          simulationId: stateRes.simulation_id,
+        });
 
         setSpreadHistory([]);
         const initialSim =
