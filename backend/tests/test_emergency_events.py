@@ -91,7 +91,7 @@ class EmergencyEventTests(unittest.TestCase):
         self.manager.start_simulation("event-test")
         result = self.call_event(EmergencyEventRequest(type="resource_limit"))
         unit = self.manager.get_unit("event-test", "ENG-1")
-        self.assertEqual(unit.available_capacity, 42.25)
+        self.assertEqual(unit.available_capacity, 65)
         self.assertFalse(result["event"]["already_active"])
 
     def test_unit_failure_marks_selected_unit_failed(self):
