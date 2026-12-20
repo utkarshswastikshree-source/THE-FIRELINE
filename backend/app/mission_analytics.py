@@ -10,6 +10,7 @@ def build_mission_analytics(snapshot: Dict[str, Any]) -> dict:
 
     burned_cells = sum(1 for cell in grid if cell.fire_state == "burned")
     burning_cells = sum(1 for cell in grid if cell.fire_state == "burning")
+    protected_cells = sum(1 for cell in grid if getattr(cell, "protected_asset", False))
     cell_area_ha = (state.cell_size_meters ** 2) / 10_000
 
     capacity_units = {unit.capacity_unit for unit in units}
@@ -65,8 +66,8 @@ def build_mission_analytics(snapshot: Dict[str, Any]) -> dict:
             "cumulative_travel_time_seconds": None,
         },
         "protection": {
-            "protected_cells": None,
-            "protected_area_ha": None,
+            "protected_cells": protected_cells,
+            "protected_area_ha": round(protected_cells * cell_area_ha, 4),
         },
         "optimization": {
             "reallocation_count": optimization_snapshot["reallocation_count"],
