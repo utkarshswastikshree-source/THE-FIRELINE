@@ -30,6 +30,16 @@ class ScenarioCompareRequest(BaseModel):
 def _scenario_result(scenario_id, name, description, assignments, unassigned, units, fire_outcome, extra_notes=None):
     distance_m = sum(item["estimated_travel_distance_m"] for item in assignments)
     allocated = sum(item["allocated_capacity"] for item in assignments)
+    units_by_id = {unit["unit_id"]: unit for unit in units}
+    water_used_liters = sum(
+        item["allocated_capacity"] for item in assignments
+        if item["capacity_unit"] == "litres"
+    )
+    retardant_drops = sum(
+        item["allocated_capacity"] for item in assignments
+        if "air" in units_by_id.get(item["unit_id"], {}).get("unit_type", "").lower()
+        and item["capacity_unit"] == "drops"
+    )
     return {
         "id": scenario_id,
         "name": name,
@@ -45,9 +55,12 @@ def _scenario_result(scenario_id, name, description, assignments, unassigned, un
         "final_containment_pct": fire_outcome["final_containment_pct"],
         "resources_consumed": round(allocated, 2),
         "travel_distance_km": round(distance_m / 1000, 3),
-        "water_used_liters": round(allocated, 2) if assignments and all(item["capacity_unit"] == "litres" for item in assignments) else None,
+        "water_used_liters": round(water_used_liters, 2) if any(item["capacity_unit"] == "litres" for item in assignments) else None,
         "units_deployed": len({item["unit_id"] for item in assignments}),
-        "retardant_drops": None,
+        "retardant_drops": int(retardant_drops) if any(
+            "air" in units_by_id.get(item["unit_id"], {}).get("unit_type", "").lower()
+            and item["capacity_unit"] == "drops" for item in assignments
+        ) else None,
         "firebreak_length_km": fire_outcome["firebreak_length_km"],
         "assignments": assignments,
         "unassigned_targets": unassigned,
@@ -68,7 +81,8 @@ def _scenario_result(scenario_id, name, description, assignments, unassigned, un
             "Protected area is measured only where input grid cells are explicitly marked protected_asset=true; an unmarked grid reports it as unavailable.",
             "Final containment is binary: 100% when no burning cells remain at the end of the model horizon, otherwise 0%.",
             "Firebreak length counts existing firebreak cells; this model does not construct new firebreaks.",
-            "Water discharged is reported only when assignment capacity is explicitly expressed in litres; capacity_points are not converted to litres."
+            "Water discharged is reported only when assignment capacity is explicitly expressed in litres; capacity_points are not converted to litres.",
+            "Retardant drops are counted only for aerial units whose allocation capacity is explicitly expressed in drops."
         ],
         "dataSource": "backend",
     }
