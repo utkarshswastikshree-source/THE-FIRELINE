@@ -26,7 +26,7 @@ export function TwinMiniPreview({ simState, agents = [], onOpenDigitalTwin }) {
         <TwinCanvas
           cells={simState?.cells}
           agents={agents}
-          fireFronts={simState?.fire_fronts || []}
+          fireFronts={simState?.fire_fronts || simState?.active_zones || []}
           showPrediction
           showUnits
           isMini
