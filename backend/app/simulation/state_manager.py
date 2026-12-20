@@ -665,7 +665,7 @@ class SimulationManager:
 
     @_synchronized
     def record_replanning_duration(self, simulation_id: str, duration_ms: float):
-        """Store a measured optimizer duration supplied by M4."""
+        """Store M4's time.perf_counter()-measured optimizer duration in milliseconds."""
         self.get_simulation(simulation_id)
         if (
             isinstance(duration_ms, bool)
