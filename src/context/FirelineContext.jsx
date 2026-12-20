@@ -508,7 +508,7 @@ export function FirelineProvider({ children }) {
         });
         return event;
       }),
-    [recordHistoryPoint, runExclusive]
+    [applySimulationPayload, recordHistoryPoint, refreshAnalytics, runExclusive]
   );
 
   const jumpToStep = useCallback(
