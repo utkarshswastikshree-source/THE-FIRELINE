@@ -91,13 +91,16 @@ function normalizeEnvironment(weather = {}) {
 }
 
 function normalizeBackendState(raw, stepResult = null) {
-  const grid = normalizeGrid(raw?.grid ?? []);
+  const hasFullGrid = Array.isArray(raw?.grid) && raw.grid.length > 0;
+  const grid = hasFullGrid ? normalizeGrid(raw.grid) : undefined;
   const stats = raw?.statistics ?? {};
-  const cells = grid;
   return {
     ...raw,
-    cells,
-    changed_cells: normalizeChangedCells(stepResult?.changed_cells ?? []),
+    ...(hasFullGrid ? { cells: grid } : {}),
+    changed_cells: normalizeChangedCells(
+      stepResult?.changed_cells ?? raw?.changed_cells ?? []
+    ),
+    update_mode: stepResult ? 'delta' : (raw?.update_mode || 'full'),
     status: normalizeStatus(raw?.status),
     environment: normalizeEnvironment(raw?.environment),
     statistics: {
