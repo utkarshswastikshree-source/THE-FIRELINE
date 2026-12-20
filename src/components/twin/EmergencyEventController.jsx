@@ -53,8 +53,8 @@ export function EmergencyEventController({
             <StatusBadge label="Capacity −35%" variant="warning" />
           )}
           <StatusBadge
-            label={isDemoMode ? 'DEMO ENGINE' : 'API PENDING'}
-            variant={isDemoMode ? 'warning' : 'info'}
+            label={isDemoMode ? 'DEMO ENGINE' : 'LIVE BACKEND'}
+            variant={isDemoMode ? 'warning' : 'success'}
           />
         </div>
       }
