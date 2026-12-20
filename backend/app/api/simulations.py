@@ -164,9 +164,16 @@ def advance_simulation_step(simulation_id: str):
             simulation_id
         )
 
+        # Step responses are delta-only. The complete grid is returned by
+        # create/get/reset endpoints, not redundantly on every timestep.
+        state = simulation_manager.get_simulation(simulation_id)
         return {
             "step": step_result,
-            "simulation": build_response(simulation_id)
+            "simulation": {
+                **state.model_dump(),
+                "update_mode": "delta",
+                "changed_cells": step_result["changed_cells"],
+            }
         }
 
     except ValueError as error:
