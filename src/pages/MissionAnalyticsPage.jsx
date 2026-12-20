@@ -35,16 +35,20 @@ export function MissionAnalyticsPage() {
   }
 
   const isLive = simState?.dataSource === 'backend';
+  const isDemo = simState?.dataSource === 'demo';
+  const isUnavailable = !isLive && !isDemo;
   const liveKpis = buildLiveMissionKpis({ cells: simState?.cells, agents, spreadHistory });
-  const timelineData = spreadHistory.length
-    ? spreadHistory
-    : (isLive ? [] : analytics.spread_timeline || []);
+  const timelineData = isUnavailable
+    ? []
+    : spreadHistory.length
+      ? spreadHistory
+      : (isLive ? [] : analytics.spread_timeline || []);
   const riskDistribution = isLive
     ? buildLiveRiskDistribution(simState?.cells || [], prediction?.predictions || prediction?.predicted_cells || [])
-    : analytics.risk_distribution || [];
+    : (isDemo ? analytics.risk_distribution || [] : []);
   const resourceData = isLive
     ? buildLiveResourceSummary(agents)
-    : analytics.resource_allocation || [];
+    : (isDemo ? analytics.resource_allocation || [] : []);
 
   const display = isLive
     ? {
@@ -61,7 +65,8 @@ export function MissionAnalyticsPage() {
           ? null
           : analytics.movement.cumulative_distance_m / 1000,
       }
-    : {
+    : isDemo
+    ? {
         burnedArea: statistics?.burned_area_ha ?? analytics.kpis?.burned_area_ha,
         burningArea: timelineData.at(-1)?.burning_ha,
         elapsed: timelineData.at(-1)?.minute ?? analytics.kpis?.containment_time_min,
@@ -72,6 +77,11 @@ export function MissionAnalyticsPage() {
         consumedCapacity: null,
         capacityUnit: null,
         travelKm: analytics.kpis?.travel_distance_km,
+      }
+    : {
+        burnedArea: null, burningArea: null, elapsed: null, deployed: null,
+        totalUnits: null, containment: null, protectedArea: null,
+        consumedCapacity: null, capacityUnit: null, travelKm: null,
       };
 
   const hasContainmentSeries = timelineData.some(
