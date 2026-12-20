@@ -10,6 +10,7 @@ from app.models.simulation import (
     SimulationState,
     WeatherConditions
 )
+from app.simulation.fire_fronts import derive_active_fire_fronts
 from app.models.agents import (
     AllocationUnit,
     AllocationAssignment,
@@ -124,6 +125,7 @@ class SimulationManager:
         state.statistics.burned_area_m2 = (
             initial_burned_count * 100 * 100
         )
+        state.statistics.active_fire_zones = len(derive_active_fire_fronts(grid))
 
         self.simulations[simulation_id] = state
 
@@ -358,6 +360,7 @@ class SimulationManager:
         state.statistics.burned_area_m2 = (
             state.statistics.burned_cells * 100 * 100
         )
+        state.statistics.active_fire_zones = len(derive_active_fire_fronts(updated))
         self._invalidate_derived_snapshots(simulation_id)
         return {"ignited_cells": ignited, "grid_version": state.grid_version}
 
