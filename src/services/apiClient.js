@@ -1,25 +1,26 @@
 /**
  * Base HTTP client for THE FIRELINE FastAPI backend.
  *
- * In local Vite development, requests go to the local FastAPI server.
- * In the single-service production deployment, an empty base URL makes
- * requests same-origin (for example, /api/v1/health).
+ * Local Vite development uses the local FastAPI server. In the single-service
+ * production deployment, an empty base URL makes API requests same-origin.
  */
 
 const defaultApiBaseUrl = import.meta.env.DEV ? 'http://localhost:8000' : '';
-
-export const API_BASE_URL = String(
+const configuredApiBaseUrl = String(
   import.meta.env.VITE_API_BASE_URL ?? defaultApiBaseUrl
-).replace(/\\/+$/, '');
+);
 
+function stripTrailingSlashes(value) {
+  let result = value;
+  while (result.endsWith('/')) result = result.slice(0, -1);
+  return result;
+}
+
+export const API_BASE_URL = stripTrailingSlashes(configuredApiBaseUrl);
 export const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS || 10000);
 export const FORCE_DEMO_MODE =
   String(import.meta.env.VITE_FORCE_DEMO_MODE || 'false').toLowerCase() === 'true';
 
-/**
- * Endpoint registry aligned with the FastAPI simulation-lifecycle branch.
- * Simulation lifecycle and analytics routes are simulation-ID scoped.
- */
 export const API_ENDPOINTS = Object.freeze({
   HEALTH: '/api/v1/health',
   ENVIRONMENT: '/api/v1/environment',
@@ -51,9 +52,15 @@ export class ApiError extends Error {
   }
 }
 
-/** Execute a JSON request with timeout, AbortController, and explicit error metadata. */
 export async function apiRequest(path, options = {}) {
-  const { method = 'GET', body, headers = {}, timeoutMs = API_TIMEOUT_MS, signal: externalSignal } = options;
+  const {
+    method = 'GET',
+    body,
+    headers = {},
+    timeoutMs = API_TIMEOUT_MS,
+    signal: externalSignal,
+  } = options;
+
   const url = `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -102,7 +109,6 @@ export async function apiRequest(path, options = {}) {
   }
 }
 
-/** Probe FastAPI /api/v1/health. */
 export async function checkBackendHealth() {
   if (FORCE_DEMO_MODE) {
     return {
