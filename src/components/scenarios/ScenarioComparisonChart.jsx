@@ -49,7 +49,7 @@ export function ScenarioComparisonChart({ scenarios }) {
     for (const pt of sc.timeline || []) {
       const minute = pt.minute;
       const existing = minuteMap.get(minute) || { minute: `T+${minute}m`, minuteNum: minute };
-      existing[sc.id] = pt.burned_ha ?? pt.burnedHa ?? 0;
+      existing[sc.id] = pt.burned_ha ?? pt.burnedHa ?? null;
       minuteMap.set(minute, existing);
     }
   }
@@ -57,17 +57,23 @@ export function ScenarioComparisonChart({ scenarios }) {
 
   const barData = scenarios.map((sc) => ({
     name: sc.id.charAt(0).toUpperCase() + sc.id.slice(1),
-    burnedAreaHa: sc.burned_area_ha ?? sc.burnedAreaHa ?? 0,
-    containmentMin: sc.containment_time_min ?? sc.containmentTimeMin ?? 0,
-    resourcesConsumed: sc.resources_consumed ?? sc.resourceScore ?? 0,
+    burnedAreaHa: sc.burned_area_ha ?? sc.burnedAreaHa ?? null,
+    containmentMin: sc.containment_time_min ?? sc.containmentTimeMin ?? null,
+    resourcesConsumed: sc.resources_consumed ?? sc.resourceScore ?? null,
+    travelDistanceKm: sc.travel_distance_km ?? null,
   }));
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
       <Panel
         title="Burned Area Progression (Counterfactual)"
-        subtitle="Cumulative hectares across strategy timelines"
+        subtitle="Unavailable until suppression effects are modelled"
       >
+        {timelineData.length === 0 ? (
+          <div className="h-[260px] flex items-center justify-center text-center text-xs text-slate-400">
+            No counterfactual fire timeline is available. The current engine does not simulate suppression effects.
+          </div>
+        ) : (
         <div className="h-[260px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={timelineData} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
@@ -91,11 +97,12 @@ export function ScenarioComparisonChart({ scenarios }) {
             </LineChart>
           </ResponsiveContainer>
         </div>
+        )}
       </Panel>
 
       <Panel
         title="Strategy Outcome Comparison"
-        subtitle="Burned area (ha), containment time (min), resources consumed"
+        subtitle="Allocated capacity and estimated unit travel distance"
       >
         <div className="h-[260px] w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -105,9 +112,8 @@ export function ScenarioComparisonChart({ scenarios }) {
               <YAxis stroke={CHART_COLORS.axis} tick={{ fontSize: 11, fill: '#94a3b8' }} />
               <Tooltip content={<ChartTooltip />} />
               <Legend wrapperStyle={{ fontSize: '11px' }} />
-              <Bar dataKey="burnedAreaHa" name="Burned (ha)" fill={CHART_COLORS.fire} radius={[3, 3, 0, 0]} />
-              <Bar dataKey="containmentMin" name="Containment (min)" fill={CHART_COLORS.orange} radius={[3, 3, 0, 0]} />
-              <Bar dataKey="resourcesConsumed" name="Resources Consumed" fill={CHART_COLORS.info} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="resourcesConsumed" name="Allocated Capacity" fill={CHART_COLORS.info} radius={[3, 3, 0, 0]} />
+              <Bar dataKey="travelDistanceKm" name="Travel Distance (km)" fill={CHART_COLORS.orange} radius={[3, 3, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
