@@ -13,11 +13,11 @@ export function ScenarioCard({ scenario, isSelected, onToggle }) {
     metric: 'text-slate-100',
   };
 
-  const burnedHa = scenario.burned_area_ha ?? scenario.burnedAreaHa ?? 0;
-  const protectedHa = scenario.protected_area_ha ?? scenario.protectedAreaHa ?? 0;
-  const containmentMin = scenario.containment_time_min ?? scenario.containmentTimeMin ?? 0;
-  const resources = scenario.resources_consumed ?? scenario.resourceScore ?? 0;
-  const travelKm = scenario.travel_distance_km ?? 0;
+  const burnedHa = scenario.burned_area_ha ?? scenario.burnedAreaHa ?? null;
+  const protectedHa = scenario.protected_area_ha ?? scenario.protectedAreaHa ?? null;
+  const containmentMin = scenario.containment_time_min ?? scenario.containmentTimeMin ?? null;
+  const resources = scenario.resources_consumed ?? scenario.resourceScore ?? null;
+  const travelKm = scenario.travel_distance_km ?? null;
 
   return (
     <div
@@ -50,25 +50,25 @@ export function ScenarioCard({ scenario, isSelected, onToggle }) {
         <div className="p-2.5 rounded bg-[#0a0f18] border border-slate-800/80">
           <dt className="text-[10px] uppercase text-slate-500">Burned Area</dt>
           <dd className={`font-mono text-lg font-semibold mt-0.5 tabular-nums ${theme.metric}`}>
-            {burnedHa} <span className="text-[10px] text-slate-400">ha</span>
+            {burnedHa ?? 'Not measured'} {burnedHa !== null && <span className="text-[10px] text-slate-400">ha</span>}
           </dd>
         </div>
         <div className="p-2.5 rounded bg-[#0a0f18] border border-slate-800/80">
           <dt className="text-[10px] uppercase text-slate-500">Protected Area</dt>
           <dd className="font-mono text-lg font-semibold text-emerald-300 mt-0.5 tabular-nums">
-            {protectedHa.toLocaleString()} <span className="text-[10px] text-slate-400">ha</span>
+            {protectedHa === null ? 'Not measured' : protectedHa.toLocaleString()} {protectedHa !== null && <span className="text-[10px] text-slate-400">ha</span>}
           </dd>
         </div>
         <div className="p-2.5 rounded bg-[#0a0f18] border border-slate-800/80">
           <dt className="text-[10px] uppercase text-slate-500">Containment Time</dt>
           <dd className="font-mono text-base font-semibold text-slate-100 mt-0.5 tabular-nums">
-            {containmentMin} <span className="text-[10px] text-slate-400">min</span>
+            {containmentMin ?? 'Not measured'} {containmentMin !== null && <span className="text-[10px] text-slate-400">min</span>}
           </dd>
         </div>
         <div className="p-2.5 rounded bg-[#0a0f18] border border-slate-800/80">
-          <dt className="text-[10px] uppercase text-slate-500">Resources / Travel</dt>
+          <dt className="text-[10px] uppercase text-slate-500">Allocated Capacity / Travel</dt>
           <dd className="font-mono text-sm font-semibold text-slate-100 mt-1 tabular-nums">
-            {resources} <span className="text-[10px] text-slate-500">idx</span> · {travelKm}{' '}
+            {resources === null ? '—' : resources} <span className="text-[10px] text-slate-500">capacity</span> · {travelKm === null ? '—' : travelKm}{' '}
             <span className="text-[10px] text-slate-500">km</span>
           </dd>
         </div>
