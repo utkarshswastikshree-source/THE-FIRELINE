@@ -40,18 +40,15 @@ def _scenario_result(scenario_id, name, description, assignments, unassigned, un
         }[scenario_id],
         "description": description,
         "burned_area_ha": fire_outcome["burned_area_ha"],
-        # Protected assets/zones are not represented in the current grid schema.
-        "protected_area_ha": None,
+        "protected_area_ha": fire_outcome["protected_area_ha"],
         "containment_time_min": fire_outcome["containment_time_min"],
-        # A defensible containment percentage requires a defined protected
-        # perimeter/asset geometry; do not infer it from burned-cell counts.
-        "final_containment_pct": None,
+        "final_containment_pct": fire_outcome["final_containment_pct"],
         "resources_consumed": round(allocated, 2),
         "travel_distance_km": round(distance_m / 1000, 3),
-        "water_used_liters": None,
+        "water_used_liters": round(allocated, 2) if assignments and all(item["capacity_unit"] == "litres" for item in assignments) else None,
         "units_deployed": len({item["unit_id"] for item in assignments}),
         "retardant_drops": None,
-        "firebreak_length_km": None,
+        "firebreak_length_km": fire_outcome["firebreak_length_km"],
         "assignments": assignments,
         "unassigned_targets": unassigned,
         "summary": {
@@ -68,7 +65,10 @@ def _scenario_result(scenario_id, name, description, assignments, unassigned, un
         "fire_model": fire_outcome["model"],
         "keyNotes": (extra_notes or []) + [
             "Fire outcomes are deterministic counterfactual estimates from the simplified cellular suppression model; parameters are not field-calibrated.",
-            "Protected area and final containment percentage remain unavailable because protected-zone geometry is not defined."
+            "Protected area is measured only where input grid cells are explicitly marked protected_asset=true; an unmarked grid reports it as unavailable.",
+            "Final containment is binary: 100% when no burning cells remain at the end of the model horizon, otherwise 0%.",
+            "Firebreak length counts existing firebreak cells; this model does not construct new firebreaks.",
+            "Water discharged is reported only when assignment capacity is explicitly expressed in litres; capacity_points are not converted to litres."
         ],
         "dataSource": "backend",
     }
@@ -234,10 +234,7 @@ def compare_scenarios(request: ScenarioCompareRequest):
             "resource_demand_targets": demand_targets,
         },
         "unsupported_metrics": [
-            "protected_area_ha",
-            "final_containment_pct",
             "water_used_liters",
             "retardant_drops",
-            "firebreak_length_km",
         ],
     }
