@@ -39,6 +39,15 @@ def build_mission_analytics(snapshot: Dict[str, Any]) -> dict:
         average_replanning_time_ms = None
         last_replanning_time_ms = None
 
+    # No mapped protected cells means the footprint is unknown/not supplied,
+    # not a measured zero-hectare protected zone.
+    protected_cells_value = protected_cells if protected_cells > 0 else None
+    protected_area_value = (
+        round(protected_cells * cell_area_ha, 4)
+        if protected_cells > 0
+        else None
+    )
+
     return {
         "schema_version": "1.0",
         "simulation_id": state.simulation_id,
@@ -66,8 +75,8 @@ def build_mission_analytics(snapshot: Dict[str, Any]) -> dict:
             "cumulative_travel_time_seconds": None,
         },
         "protection": {
-            "protected_cells": protected_cells,
-            "protected_area_ha": round(protected_cells * cell_area_ha, 4),
+            "protected_cells": protected_cells_value,
+            "protected_area_ha": protected_area_value,
         },
         "optimization": {
             "reallocation_count": optimization_snapshot["reallocation_count"],
