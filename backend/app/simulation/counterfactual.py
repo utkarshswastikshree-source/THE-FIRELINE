@@ -54,6 +54,8 @@ def simulate_counterfactual(grid, weather, timestep_minutes, assignments, horizo
         })
 
     burned = sum(1 for cell in cells if cell["fire_state"] == "burned")
+    protected_cells = sum(1 for cell in cells if cell.get("protected_asset", False))
+    firebreak_cells = sum(1 for cell in cells if cell["fire_state"] == "firebreak")
     initial_burning = sum(1 for cell in cells if cell["fire_state"] == "burning")
     timeline = [{"minute": 0, "burned_ha": round(burned * CELL_AREA_HA, 2)}]
     containment_time = 0 if initial_burning == 0 and burned > 0 else None
@@ -147,8 +149,15 @@ def simulate_counterfactual(grid, weather, timestep_minutes, assignments, horizo
 
     final_burning = sum(1 for c in cells if c["fire_state"] == "burning")
     total_burned_ha = round(burned * CELL_AREA_HA, 2)
+    protected_area_ha = round(protected_cells * CELL_AREA_HA, 2)
+    firebreak_length_km = round(firebreak_cells * CELL_SIZE_M / 1000.0, 3)
+    final_containment_pct = 100.0 if final_burning == 0 else 0.0
     return {
         "burned_area_ha": total_burned_ha,
+        "protected_area_ha": protected_area_ha if protected_cells else None,
+        "protected_cells": protected_cells,
+        "final_containment_pct": final_containment_pct,
+        "firebreak_length_km": firebreak_length_km,
         "containment_time_min": containment_time,
         "final_burning_cells": final_burning,
         "final_burned_cells": burned,
