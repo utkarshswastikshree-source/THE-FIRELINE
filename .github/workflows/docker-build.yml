@@ -1,0 +1,26 @@
+name: Docker image build
+
+on:
+  pull_request:
+    branches:
+      - feature/live-emergency-events
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "package-lock.json"
+      - "src/**"
+      - "backend/**"
+  push:
+    branches:
+      - deploy/single-render-web-service
+
+jobs:
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build production Docker image
+        run: docker build --pull --tag the-fireline:ci .
