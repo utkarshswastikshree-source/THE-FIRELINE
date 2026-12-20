@@ -18,3 +18,6 @@ class GridCell(BaseModel):
     )
 
     fire_intensity: float = Field(ge=0, le=1)
+
+    # Explicitly mapped protected asset footprint; defaults to unmarked.
+    protected_asset: bool = False
