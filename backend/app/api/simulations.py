@@ -12,6 +12,7 @@ from app.models.simulation import (
 )
 from app.simulation.state_manager import simulation_manager
 from app.simulation.engine import simulation_engine
+from app.simulation.fire_fronts import derive_active_fire_fronts
 from app.models.mission_analytics import MissionAnalyticsResponse
 from app.mission_analytics import build_mission_analytics
 
@@ -60,6 +61,7 @@ class EmergencyEventRequest(BaseModel):
 class SimulationResponse(SimulationState):
 
     grid: List[GridCell]
+    active_zones: List[dict] = Field(default_factory=list)
 
 
 # ----------------------------------
@@ -70,9 +72,13 @@ def build_response(simulation_id: str):
 
     state = simulation_manager.get_simulation(simulation_id)
 
+    grid = simulation_manager.grids[simulation_id]
+    active_zones = derive_active_fire_fronts(grid)
+    state.statistics.active_fire_zones = len(active_zones)
     return SimulationResponse(
         **state.model_dump(),
-        grid=simulation_manager.grids[simulation_id]
+        grid=grid,
+        active_zones=active_zones,
     )
 
 
@@ -172,6 +178,7 @@ def advance_simulation_step(simulation_id: str):
             "simulation": {
                 **state.model_dump(),
                 "update_mode": "delta",
+                "active_zones": step_result["active_zones"],
             }
         }
 
