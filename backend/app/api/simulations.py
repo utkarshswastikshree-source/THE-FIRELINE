@@ -103,10 +103,7 @@ def create_simulation(request: SimulationCreateRequest):
             total_steps=request.total_steps
         )
 
-        return SimulationResponse(
-            **state.model_dump(),
-            grid=simulation_manager.grids[simulation_id]
-        )
+        return build_response(simulation_id)
 
     except ValueError as error:
         raise HTTPException(
