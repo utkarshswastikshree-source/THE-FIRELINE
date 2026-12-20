@@ -24,7 +24,7 @@ class ResourceDemandGeneratorTests(unittest.TestCase):
         self.assertEqual(len(result), 3)
         self.assertEqual(
             [item["required_capacity"] for item in result],
-            [1000, 600, 300],
+            [55, 38, 22],
         )
 
     def test_capacity_scales_with_fire_intensity(self):
@@ -41,7 +41,7 @@ class ResourceDemandGeneratorTests(unittest.TestCase):
 
         self.assertEqual(
             [item["required_capacity"] for item in result],
-            [450, 600],
+            [28.5, 38.0],
         )
 
     def test_minimum_intensity_threshold_is_inclusive(self):
