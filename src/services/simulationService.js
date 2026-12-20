@@ -50,6 +50,9 @@ function toBackendGrid() {
       moisture: Number(cell.moisture ?? 0),
       fire_state: isIgnition ? 'burning' : (cell.fire_state ?? 'unburned'),
       fire_intensity: isIgnition ? 0.85 : Number(cell.fire_intensity ?? 0),
+      // Synthetic protected infrastructure footprint for the demo scenario.
+      protected_asset: (cell.row >= 12 && cell.row <= 16 && cell.col >= 39 && cell.col <= 43)
+        || (cell.row >= 35 && cell.row <= 39 && cell.col >= 44 && cell.col <= 48),
     };
   });
 }
@@ -68,6 +71,7 @@ function normalizeGrid(flatGrid = []) {
       moisture: raw.moisture ?? 0,
       fire_state: raw.fire_state ?? 'unburned',
       fire_intensity: raw.fire_intensity ?? 0,
+      protected_asset: Boolean(raw.protected_asset),
       risk_score: raw.risk_score,
       risk_category: raw.risk_category,
       predicted_probability: raw.predicted_probability,
