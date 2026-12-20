@@ -83,10 +83,17 @@ class EmergencyEventTests(unittest.TestCase):
         ))
         self.assertEqual(result["event"]["unit"]["status"], "failed")
 
-    def test_secondary_ignition_requires_coordinates(self):
-        with self.assertRaises(HTTPException) as raised:
-            self.call_event(EmergencyEventRequest(type="secondary_ignition"))
-        self.assertEqual(raised.exception.status_code, 409)
+    def test_secondary_ignition_uses_default_location_without_selection(self):
+        result = self.call_event(EmergencyEventRequest(type="secondary_ignition"))
+        self.assertGreater(result["event"]["ignited_cells"], 0)
+        self.assertIn((result["event"]["row"], result["event"]["col"]),
+                      {(14, 18), (46, 16), (24, 46), (12, 42)})
+
+    def test_wind_surge_is_capped_at_95_kmh(self):
+        state = self.manager.get_simulation("event-test")
+        state.environment.wind_speed = 90
+        result = self.call_event(EmergencyEventRequest(type="wind_surge"))
+        self.assertEqual(result["simulation"].environment.wind_speed, 95)
 
 
     def test_event_prediction_allocation_workflow_rejects_stale_snapshot(self):
