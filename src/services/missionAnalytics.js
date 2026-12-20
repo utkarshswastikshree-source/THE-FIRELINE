@@ -8,7 +8,8 @@ const RISK_CATEGORIES = ['low', 'medium', 'high', 'critical'];
 
 function categoryForCell(cell) {
   if (RISK_CATEGORIES.includes(cell?.risk_category)) return cell.risk_category;
-  const score = Number(cell?.risk_score);
+  if (cell?.risk_score == null || cell.risk_score === '') return null;
+  const score = Number(cell.risk_score);
   if (!Number.isFinite(score)) return null;
   if (score < 0.25) return 'low';
   if (score < 0.5) return 'medium';
