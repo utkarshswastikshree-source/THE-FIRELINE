@@ -37,10 +37,10 @@ class MissionAnalyticsTests(unittest.TestCase):
                     )
                 )
         weather = WeatherConditions(
-            temperature=values.get("temperature", 35),
+            temperature=35,
             humidity=30,
-            wind_speed=values.get("wind_speed", 15),
-            wind_direction=values.get("wind_direction", 90),
+            wind_speed=15,
+            wind_direction=90,
             precipitation=0,
         )
         manager.create_simulation(
