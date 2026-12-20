@@ -203,15 +203,6 @@ export function DigitalTwinPage() {
             }}
           />
 
-          <Panel title="Incremental Sync & Controls" subtitle="Contract v1 grid update behavior">
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              Initial load fetches the complete 64×64 grid. Subsequent steps merge only{' '}
-              <code className="text-slate-200 font-mono">changed_cells</code> via zero-based{' '}
-              <code className="text-slate-200 font-mono">(row, col)</code> without replacing unaffected rows.
-              Drag to pan when Firebreak Select is off.
-            </p>
-          </Panel>
-
           <EnvConditionsPanel environment={environment} />
         </div>
       </div>
