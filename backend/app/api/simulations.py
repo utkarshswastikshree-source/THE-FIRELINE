@@ -329,18 +329,41 @@ def apply_emergency_event(simulation_id: str, request: EmergencyEventRequest):
             event_data["wind_direction"] = weather.wind_direction
         elif request.type == "wind_surge":
             weather = state.environment.model_copy(update={
-                "wind_speed": state.environment.wind_speed + 22,
+                "wind_speed": min(95, state.environment.wind_speed + 22),
                 "humidity": max(8, state.environment.humidity - 4),
             })
             simulation_manager.update_weather(simulation_id, weather)
             event_data["wind_speed"] = weather.wind_speed
             event_data["humidity"] = weather.humidity
         elif request.type == "secondary_ignition":
-            if request.row is None or request.col is None:
-                raise ValueError("Secondary ignition requires row and col")
-            event_data.update(simulation_manager.apply_secondary_ignition(
-                simulation_id, request.row, request.col
-            ))
+            # Match the demo controller's deterministic fallback locations when
+            # the operator has not selected a grid cell in the live UI.
+            ignition_candidates = (
+                [(request.row, request.col)]
+                if request.row is not None and request.col is not None
+                else [(14, 18), (46, 16), (24, 46), (12, 42)]
+            )
+            ignition_result = None
+            last_ignition_error = None
+            for ignition_row, ignition_col in ignition_candidates:
+                try:
+                    ignition_result = simulation_manager.apply_secondary_ignition(
+                        simulation_id, ignition_row, ignition_col
+                    )
+                    event_data.update({
+                        "row": ignition_row,
+                        "col": ignition_col,
+                        **ignition_result,
+                    })
+                    break
+                except ValueError as ignition_error:
+                    last_ignition_error = ignition_error
+            if ignition_result is None:
+                raise ValueError(
+                    str(last_ignition_error)
+                    if last_ignition_error
+                    else "No eligible secondary ignition location is available"
+                )
         elif request.type == "resource_limit":
             event_data.update(simulation_manager.apply_resource_limit(
                 simulation_id, factor=0.65
