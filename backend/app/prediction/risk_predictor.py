@@ -68,7 +68,9 @@ def _spread_component(cell, cells_by_coordinate, weather):
             if not neighbour or neighbour["fire_intensity"] <= 0:
                 continue
             distance = sqrt(dr * dr + dc * dc)
-            alignment = (dr * wind_row + dc * wind_col) / distance
+            # dr/dc point from the target cell to the burning neighbour;
+            # spread direction is the opposite vector.
+            alignment = (-dr * wind_row - dc * wind_col) / distance
             wind_factor = max(0.2, 1.0 + alignment * wind_speed)
             pressure = (
                 _clamp(neighbour["fire_intensity"])
