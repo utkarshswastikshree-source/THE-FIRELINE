@@ -25,6 +25,7 @@ export const API_ENDPOINTS = Object.freeze({
   SIMULATION_UNITS: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/units`,
   SIMULATION_RESOURCE_DEMANDS: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/resource-demands`,
   SIMULATION_ANALYTICS: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/analytics`,
+  SIMULATION_EVENTS: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/events`,
   SIMULATION_STATE: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}`,
   SIMULATION_START: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/start`,
   SIMULATION_STEP: (simulationId) => `/api/v1/simulations/${encodeURIComponent(simulationId)}/step`,
