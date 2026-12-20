@@ -82,6 +82,7 @@ export function MissionAnalyticsPage() {
   return (
     <div className="space-y-4 max-w-[1600px] mx-auto">
       <DemoBanner
+        live={isLive}
         message={
           isLive
             ? 'Live simulation measurements. Missing telemetry is shown as unavailable; no operational values are inferred.'
