@@ -12,7 +12,7 @@ from app.models.simulation import (
 )
 from app.simulation.state_manager import simulation_manager
 from app.simulation.engine import simulation_engine
-from app.models.analytics import MissionAnalyticsResponse
+from app.models.mission_analytics import MissionAnalyticsResponse
 from app.mission_analytics import build_mission_analytics
 
 
