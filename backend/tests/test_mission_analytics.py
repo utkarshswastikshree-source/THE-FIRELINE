@@ -4,6 +4,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from app.api.simulations import get_simulation_analytics
+from app.api.agents import fail_simulation_unit
 from app.models.agents import (
     AgentPosition,
     AllocationAssignment,
@@ -288,6 +289,16 @@ class MissionAnalyticsTests(unittest.TestCase):
 
         self.assertEqual(manager.get_predictions("analytics-test"), prediction_before)
         self.assertEqual(manager.get_resource_demands("analytics-test"), demands_before)
+
+
+    def test_failed_unit_without_replacement_does_not_increment_reallocation_count(self):
+        manager = self.make_manager()
+        self.register_unit(manager, "analytics-test")
+        with patch("app.api.agents.simulation_manager", manager):
+            response = fail_simulation_unit("analytics-test", "U1")
+
+        self.assertIsNone(response.reallocation)
+        self.assertEqual(manager.reallocation_counts["analytics-test"], 0)
 
     def test_unknown_simulation_returns_404(self):
         manager = self.make_manager()
