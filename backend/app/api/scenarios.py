@@ -12,6 +12,7 @@ from app.optimisation.response_optimizer import (
     find_shortest_path,
 )
 from app.simulation.state_manager import simulation_manager
+from app.simulation.counterfactual import simulate_counterfactual
 
 
 router = APIRouter(prefix="/api/v1/scenarios", tags=["Scenario Comparison"])
@@ -26,7 +27,7 @@ class ScenarioCompareRequest(BaseModel):
     )
 
 
-def _scenario_result(scenario_id, name, description, assignments, unassigned, units, extra_notes=None):
+def _scenario_result(scenario_id, name, description, assignments, unassigned, units, fire_outcome, extra_notes=None):
     distance_m = sum(item["estimated_travel_distance_m"] for item in assignments)
     allocated = sum(item["allocated_capacity"] for item in assignments)
     return {
@@ -38,11 +39,12 @@ def _scenario_result(scenario_id, name, description, assignments, unassigned, un
             "optimised": "Constraint-aware optimiser",
         }[scenario_id],
         "description": description,
-        # Fire outcome fields intentionally remain null: the current engine
-        # does not model suppression effects from dispatched units.
-        "burned_area_ha": None,
+        "burned_area_ha": fire_outcome["burned_area_ha"],
+        # Protected assets/zones are not represented in the current grid schema.
         "protected_area_ha": None,
-        "containment_time_min": None,
+        "containment_time_min": fire_outcome["containment_time_min"],
+        # A defensible containment percentage requires a defined protected
+        # perimeter/asset geometry; do not infer it from burned-cell counts.
         "final_containment_pct": None,
         "resources_consumed": round(allocated, 2),
         "travel_distance_km": round(distance_m / 1000, 3),
@@ -62,9 +64,11 @@ def _scenario_result(scenario_id, name, description, assignments, unassigned, un
             "total_allocated_capacity": round(allocated, 2),
             "capacity_unit": units[0]["capacity_unit"] if units else None,
         },
-        "timeline": [],
+        "timeline": fire_outcome["timeline"],
+        "fire_model": fire_outcome["model"],
         "keyNotes": (extra_notes or []) + [
-            "Burned area, protected area and containment outcomes are not measured: suppression physics are not implemented."
+            "Fire outcomes are deterministic counterfactual estimates from the simplified cellular suppression model; parameters are not field-calibrated.",
+            "Protected area and final containment percentage remain unavailable because protected-zone geometry is not defined."
         ],
         "dataSource": "backend",
     }
@@ -128,9 +132,10 @@ def _manual_dispatch(simulation_id, predictions, units, demands):
 def compare_scenarios(request: ScenarioCompareRequest):
     try:
         snapshot = simulation_manager.get_allocation_data(request.simulation_id)
+        scenario_snapshot = simulation_manager.get_counterfactual_snapshot(request.simulation_id)
         units = [
-            unit.model_dump(include=set(unit.__class__.model_fields.keys()))
-            for unit in simulation_manager.get_units(request.simulation_id)
+            unit.model_dump()
+            for unit in scenario_snapshot["units"]
         ]
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error))
@@ -148,7 +153,13 @@ def compare_scenarios(request: ScenarioCompareRequest):
                 [],
                 [],
                 units,
-                ["Reference case: no dispatch assignments are made."],
+                simulate_counterfactual(
+                    scenario_snapshot["grid"],
+                    scenario_snapshot["weather"],
+                    scenario_snapshot["timestep_minutes"],
+                    [],
+                ),
+                ["Reference case: no units are dispatched; fire spreads without suppression."],
             ))
         elif scenario_id == "manual":
             assignments, unassigned = _manual_dispatch(
@@ -161,6 +172,12 @@ def compare_scenarios(request: ScenarioCompareRequest):
                 assignments,
                 unassigned,
                 units,
+                simulate_counterfactual(
+                    scenario_snapshot["grid"],
+                    scenario_snapshot["weather"],
+                    scenario_snapshot["timestep_minutes"],
+                    assignments,
+                ),
                 ["Targets are prioritised by risk; the nearest eligible available unit is assigned first."],
             ))
         elif scenario_id == "optimised":
@@ -181,6 +198,12 @@ def compare_scenarios(request: ScenarioCompareRequest):
                 allocation["assignments"],
                 allocation["unassigned_targets"],
                 units,
+                simulate_counterfactual(
+                    scenario_snapshot["grid"],
+                    scenario_snapshot["weather"],
+                    scenario_snapshot["timestep_minutes"],
+                    allocation["assignments"],
+                ),
                 ["Uses the backend optimiser with route distance, unit status and capacity constraints."],
             ))
 
@@ -197,7 +220,12 @@ def compare_scenarios(request: ScenarioCompareRequest):
         "timestep": snapshot["timestep"],
         "grid_version": snapshot["grid_version"],
         "scenarios": results,
-        "comparison_scope": "dispatch_and_allocation_only",
+        "comparison_scope": "dispatch_allocation_and_simplified_counterfactual_fire_spread",
+        "fire_model": {
+            "name": "deterministic_cellular_suppression_v1",
+            "calibration": "uncalibrated_planning_assumption",
+            "warning": "Counterfactual estimates are for comparative planning only, not operational fire predictions.",
+        },
         "fleet_diagnostics": {
             "registered_units": len(units),
             "eligible_available_units": eligible_units,
@@ -206,9 +234,7 @@ def compare_scenarios(request: ScenarioCompareRequest):
             "resource_demand_targets": demand_targets,
         },
         "unsupported_metrics": [
-            "burned_area_ha",
             "protected_area_ha",
-            "containment_time_min",
             "final_containment_pct",
             "water_used_liters",
             "retardant_drops",
