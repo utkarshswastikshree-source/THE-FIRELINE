@@ -26,6 +26,10 @@ class SimulationEngine:
             raise ValueError("Simulation is not running")
 
         grid = self.manager.grids[simulation_id]
+        previous_cells = {
+            (cell.row, cell.col): cell.model_dump()
+            for cell in grid
+        }
 
         # Build coordinate lookup
         cell_map = {
@@ -214,11 +218,14 @@ class SimulationEngine:
             "burned_area_m2": state.statistics.burned_area_m2,
             "has_ignited": state.has_ignited,
             "containment_time_minutes": getattr(state, "containment_time_minutes", None),
+            # Delta contains only cells whose serialized state changed
+            # during this timestep; unchanged burning/burned cells are excluded.
             "changed_cells": [
                 cell.model_dump()
                 for cell in updated_grid
-                if cell.fire_state in ("burning", "burned")
+                if previous_cells.get((cell.row, cell.col)) != cell.model_dump()
             ],
+            "update_mode": "delta",
             "status": state.status
         }
 
