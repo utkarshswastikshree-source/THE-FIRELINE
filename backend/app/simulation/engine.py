@@ -2,6 +2,7 @@
 import math
 
 from app.simulation.state_manager import simulation_manager
+from app.simulation.fire_fronts import derive_active_fire_fronts
 
 
 class SimulationEngine:
@@ -184,6 +185,8 @@ class SimulationEngine:
         state.statistics.burned_area_m2 = (
             burned * self.CELL_SIZE_METERS ** 2
         )
+        active_fire_fronts = derive_active_fire_fronts(updated_grid)
+        state.statistics.active_fire_zones = len(active_fire_fronts)
 
         # Track whether this run has ever observed ignition, independently
         # of fixed-duration completion status.
@@ -216,6 +219,8 @@ class SimulationEngine:
             "burning_cells": burning,
             "burned_cells": burned,
             "burned_area_m2": state.statistics.burned_area_m2,
+            "active_fire_zones": state.statistics.active_fire_zones,
+            "active_zones": active_fire_fronts,
             "has_ignited": state.has_ignited,
             "containment_time_minutes": getattr(state, "containment_time_minutes", None),
             # Delta contains only cells whose serialized state changed
