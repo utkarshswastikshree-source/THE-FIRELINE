@@ -1,0 +1,202 @@
+"""Read-only, snapshot-consistent response strategy comparison.
+
+This endpoint compares dispatch/allocation performance only. It does not
+simulate suppression effects, fire growth counterfactuals or containment.
+"""
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from typing import List, Literal, Optional
+
+from app.optimisation.response_optimizer import (
+    optimise_allocations,
+    find_shortest_path,
+)
+from app.simulation.state_manager import simulation_manager
+
+
+router = APIRouter(prefix="/api/v1/scenarios", tags=["Scenario Comparison"])
+ScenarioId = Literal["baseline", "manual", "optimised"]
+
+
+class ScenarioCompareRequest(BaseModel):
+    simulation_id: str
+    scenarios: List[ScenarioId] = Field(
+        default_factory=lambda: ["baseline", "manual", "optimised"],
+        min_length=1,
+    )
+
+
+def _scenario_result(scenario_id, name, description, assignments, unassigned, units, extra_notes=None):
+    distance_m = sum(item["estimated_travel_distance_m"] for item in assignments)
+    allocated = sum(item["allocated_capacity"] for item in assignments)
+    return {
+        "id": scenario_id,
+        "name": name,
+        "strategyTag": {
+            "baseline": "No dispatch",
+            "manual": "Nearest suitable unit",
+            "optimised": "Constraint-aware optimiser",
+        }[scenario_id],
+        "description": description,
+        # Fire outcome fields intentionally remain null: the current engine
+        # does not model suppression effects from dispatched units.
+        "burned_area_ha": None,
+        "protected_area_ha": None,
+        "containment_time_min": None,
+        "final_containment_pct": None,
+        "resources_consumed": round(allocated, 2),
+        "travel_distance_km": round(distance_m / 1000, 3),
+        "water_used_liters": None,
+        "units_deployed": len({item["unit_id"] for item in assignments}),
+        "retardant_drops": None,
+        "firebreak_length_km": None,
+        "assignments": assignments,
+        "unassigned_targets": unassigned,
+        "summary": {
+            "available_units_considered": sum(1 for unit in units if unit["status"] == "available"),
+            "units_deployed": len({item["unit_id"] for item in assignments}),
+            "assigned_targets": len(assignments),
+            "unassigned_targets": len(unassigned),
+            "total_estimated_travel_distance_m": round(distance_m, 2),
+            "total_allocated_capacity": round(allocated, 2),
+            "capacity_unit": units[0]["capacity_unit"] if units else None,
+        },
+        "timeline": [],
+        "keyNotes": (extra_notes or []) + [
+            "Burned area, protected area and containment outcomes are not measured: suppression physics are not implemented."
+        ],
+        "dataSource": "backend",
+    }
+
+
+def _manual_dispatch(simulation_id, predictions, units, demands):
+    demand_map = {(item["row"], item["col"]): item for item in demands}
+    available = [unit for unit in units if unit["status"] == "available"]
+    available.sort(key=lambda unit: unit["unit_id"])
+    targets = sorted(
+        [item for item in predictions if item["risk_category"] in ("critical", "high")],
+        key=lambda item: (0 if item["risk_category"] == "critical" else 1, -item["risk_score"], item["row"], item["col"]),
+    )
+    assignments, unassigned = [], []
+    used = set()
+    for target in targets:
+        key = (target["row"], target["col"])
+        demand = demand_map.get(key)
+        if demand is None:
+            unassigned.append({
+                "target": {"row": key[0], "col": key[1]},
+                "risk_category": target["risk_category"],
+                "required_capacity": None,
+                "capacity_unit": None,
+                "reason": "Resource demand not provided",
+            })
+            continue
+        candidates = []
+        for unit in available:
+            if unit["unit_id"] in used:
+                continue
+            if unit["capacity_unit"] != demand["capacity_unit"] or unit["available_capacity"] < demand["required_capacity"]:
+                continue
+            distance = find_shortest_path(unit["position"], {"row": key[0], "col": key[1]}, [])
+            if distance is not None:
+                candidates.append((distance, unit["unit_id"], unit))
+        if not candidates:
+            unassigned.append({
+                "target": {"row": key[0], "col": key[1]},
+                "risk_category": target["risk_category"],
+                "required_capacity": demand["required_capacity"],
+                "capacity_unit": demand["capacity_unit"],
+                "reason": "No available unit meets capacity and route constraints",
+            })
+            continue
+        distance, _, unit = min(candidates, key=lambda candidate: (candidate[0], candidate[1]))
+        used.add(unit["unit_id"])
+        assignments.append({
+            "unit_id": unit["unit_id"],
+            "target": {"row": key[0], "col": key[1]},
+            "allocation_status": "assigned",
+            "estimated_travel_distance_m": distance,
+            "estimated_travel_time_seconds": round(distance / unit["speed_mps"], 2),
+            "allocated_capacity": demand["required_capacity"],
+            "capacity_unit": demand["capacity_unit"],
+        })
+    return assignments, unassigned
+
+
+@router.post("/compare")
+def compare_scenarios(request: ScenarioCompareRequest):
+    try:
+        snapshot = simulation_manager.get_allocation_data(request.simulation_id)
+        units = [
+            unit.model_dump(include=set(unit.__class__.model_fields.keys()))
+            for unit in simulation_manager.get_units(request.simulation_id)
+        ]
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+
+    predictions = snapshot["predictions"]
+    demands = snapshot["resource_demands"]
+    results = []
+
+    for scenario_id in request.scenarios:
+        if scenario_id == "baseline":
+            results.append(_scenario_result(
+                "baseline",
+                "Baseline (No Intervention)",
+                "No units dispatched. Fire suppression is not simulated.",
+                [],
+                [],
+                units,
+                ["Reference case: no dispatch assignments are made."],
+            ))
+        elif scenario_id == "manual":
+            assignments, unassigned = _manual_dispatch(
+                request.simulation_id, predictions, units, demands
+            )
+            results.append(_scenario_result(
+                "manual",
+                "Manual Dispatch Plan",
+                "Greedy nearest-suitable-unit dispatch to highest-risk targets.",
+                assignments,
+                unassigned,
+                units,
+                ["Targets are prioritised by risk; the nearest eligible available unit is assigned first."],
+            ))
+        elif scenario_id == "optimised":
+            try:
+                allocation = optimise_allocations(
+                    simulation_id=request.simulation_id,
+                    predictions=predictions,
+                    units=units,
+                    resource_demands=demands,
+                    constraints=None,
+                )
+            except ValueError as error:
+                raise HTTPException(status_code=409, detail=str(error))
+            results.append(_scenario_result(
+                "optimised",
+                "Optimised Adaptive Strategy",
+                "Constraint-aware optimiser minimising eligible unit travel time.",
+                allocation["assignments"],
+                allocation["unassigned_targets"],
+                units,
+                ["Uses the backend optimiser with route distance, unit status and capacity constraints."],
+            ))
+
+    return {
+        "simulation_id": request.simulation_id,
+        "timestep": snapshot["timestep"],
+        "grid_version": snapshot["grid_version"],
+        "scenarios": results,
+        "comparison_scope": "dispatch_and_allocation_only",
+        "unsupported_metrics": [
+            "burned_area_ha",
+            "protected_area_ha",
+            "containment_time_min",
+            "final_containment_pct",
+            "water_used_liters",
+            "retardant_drops",
+            "firebreak_length_km",
+            "timeline",
+        ],
+    }
