@@ -11,6 +11,7 @@ on:
       - main
       - feature/simulation-lifecycle-weather
       - feature/m3-mission-analytics-v1
+      - submission/wind-shift-integrated
     paths:
       - "backend/**"
       - "contracts/**"
