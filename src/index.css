@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-command-bg: #0a0f18;
+  --color-command-surface: #111827;
+  --color-command-elevated: #161f30;
+  --color-command-border: #1e293b;
+  --color-command-border-strong: #334155;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: #0a0f18;
+    color: #e2e8f0;
+    font-family: var(--font-sans);
+  }
+}
+
+/* Crisp custom scrollbars for dark command console */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0a0f18;
+}
+::-webkit-scrollbar-thumb {
+  background: #273244;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3b4a62;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
