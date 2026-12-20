@@ -167,6 +167,74 @@ def generate_environmental_drivers(weather, cells):
     ]
 
 
+def generate_adaptation_signals(weather, sector_summaries):
+    """Create deterministic tactical alerts from observed weather and risk outputs."""
+    signals = []
+    wind_speed = float(weather.get("wind_speed", 0.0))
+    humidity = float(weather.get("humidity", 100.0))
+
+    if wind_speed >= 25:
+        signals.append({
+            "id": "high-wind-spread",
+            "title": "High-wind spread potential",
+            "severity": "warning",
+            "detail": (
+                f"Wind speed is {wind_speed:.1f} km/h. Monitor downwind fire growth "
+                "and reassess exposed response positions."
+            ),
+            "time_label": "Current",
+        })
+
+    if humidity <= 25:
+        signals.append({
+            "id": "low-humidity-fuel-drying",
+            "title": "Low humidity and dry-fuel conditions",
+            "severity": "warning",
+            "detail": (
+                f"Relative humidity is {humidity:.1f}%. Dry conditions can increase "
+                "fuel receptivity; prioritize monitoring of high-risk sectors."
+            ),
+            "time_label": "Current",
+        })
+
+    critical_sectors = [
+        sector for sector in sector_summaries
+        if int(sector.get("critical_cells", 0)) > 0
+    ]
+    for sector in critical_sectors[:4]:
+        signals.append({
+            "id": f"critical-sector-{sector['sector_id']}",
+            "title": f"Critical risk in sector {sector['sector_id']}",
+            "severity": "critical",
+            "detail": (
+                f"Sector {sector['sector_id']} contains "
+                f"{int(sector['critical_cells'])} critical-risk cells. "
+                "Prioritize verification and response planning in this sector."
+            ),
+            "time_label": "Current",
+        })
+
+    high_risk_sectors = [
+        sector for sector in sector_summaries
+        if int(sector.get("high_risk_cells", 0)) > 0
+        and int(sector.get("critical_cells", 0)) == 0
+    ]
+    for sector in high_risk_sectors[:3]:
+        signals.append({
+            "id": f"elevated-sector-{sector['sector_id']}",
+            "title": f"Elevated risk in sector {sector['sector_id']}",
+            "severity": "info",
+            "detail": (
+                f"Sector {sector['sector_id']} contains "
+                f"{int(sector['high_risk_cells'])} high-risk cells. "
+                "Include it in the next monitoring and resource review."
+            ),
+            "time_label": "Current",
+        })
+
+    return signals
+
+
 def generate_prediction_response(simulation_id, weather, cells):
     if len(cells) != 4096:
         raise ValueError("Prediction requires exactly 4096 grid cells")
@@ -176,6 +244,9 @@ def generate_prediction_response(simulation_id, weather, cells):
         "predictions": predictions,
         "sector_summaries": calculate_sector_summaries(predictions),
         "environmental_drivers": generate_environmental_drivers(weather, cells),
+        "adaptation_signals": generate_adaptation_signals(
+            weather, calculate_sector_summaries(predictions)
+        ),
         # No calibration dataset is available; do not invent confidence.
         "confidence": None,
     }
