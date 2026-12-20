@@ -15,6 +15,11 @@ function saveSimulationId(id) {
   catch { /* Storage may be unavailable; the in-memory session still works. */ }
 }
 
+function clearSavedSimulationId() {
+  try { globalThis.localStorage?.removeItem(ACTIVE_SIMULATION_KEY); }
+  catch { /* Storage may be unavailable; the next request can still create a run. */ }
+}
+
 function toBackendWeather(environment = {}) {
   return {
     temperature: Number(environment.temperature_c ?? 30),
@@ -146,8 +151,17 @@ export const simulationService = {
     try {
       const activeId = simulationId || getSavedSimulationId();
       if (!activeId) return await createSimulation();
-      const data = await apiRequest(API_ENDPOINTS.SIMULATION_STATE(activeId));
-      return normalizeBackendState(data);
+      try {
+        const data = await apiRequest(API_ENDPOINTS.SIMULATION_STATE(activeId));
+        return normalizeBackendState(data);
+      } catch (err) {
+        // Backend state is in-memory. After a server restart, localStorage can
+        // retain an ID that no longer exists; create a fresh seeded run instead
+        // of silently switching a connected workspace into demo data.
+        if (err?.status !== 404 || simulationId) throw err;
+        clearSavedSimulationId();
+        return await createSimulation();
+      }
     } catch (err) {
       return demoFallback(stepIndex, err);
     }
