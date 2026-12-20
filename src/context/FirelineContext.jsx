@@ -604,17 +604,72 @@ export function FirelineProvider({ children }) {
     (scenarioIds = ['baseline', 'manual', 'optimised']) =>
       runExclusive('scenarios', async () => {
         const current = simStateRef.current;
+        if (isDemoMode) {
+          const demoResult = await scenarioService.compareScenarios({
+            useDemo: true,
+            simulationId: current?.simulation_id,
+            scenarioIds,
+          });
+          setScenarios(demoResult.scenarios);
+          setScenariosSource(demoResult.dataSource);
+          setScenariosPending(Boolean(demoResult.endpointPending));
+          return demoResult;
+        }
+
+        if (!current?.simulation_id) {
+          const unavailable = {
+            scenarios: [],
+            dataSource: 'backend-unavailable',
+            fallbackReason: 'No active backend simulation is available.',
+          };
+          setScenarios(unavailable.scenarios);
+          setScenariosSource(unavailable.dataSource);
+          setScenariosPending(false);
+          return unavailable;
+        }
+
+        // A running simulation may advance between the last prediction and
+        // the user's Re-compare click. Always fetch the latest server snapshot,
+        // regenerate prediction + demand snapshots for that exact version,
+        // and only then compare strategies.
+        const latest = await simulationService.getState({
+          useDemo: false,
+          simulationId: current.simulation_id,
+        });
+        if (latest.dataSource !== 'backend' || !Array.isArray(latest.cells)) {
+          throw new Error(latest.fallbackReason || 'Could not load the current backend simulation snapshot.');
+        }
+
+        const predictionResult = await predictionService.requestPrediction({
+          useDemo: false,
+          simulationId: latest.simulation_id,
+          currentStep: latest.current_step,
+          horizonSteps: 2,
+          cells: latest.cells,
+          environment: latest.environment,
+        });
+        if (!predictionResult.available || predictionResult.dataSource !== 'backend') {
+          throw new Error(predictionResult.reason || 'Could not generate a current live prediction.');
+        }
+
+        applySimulationPayload(latest, { forceFullGrid: true });
+        setEnvironment(latest.environment);
+        setPrediction(predictionResult);
+
         const res = await scenarioService.compareScenarios({
-          useDemo: isDemoMode,
-          simulationId: current?.simulation_id,
+          useDemo: false,
+          simulationId: latest.simulation_id,
           scenarioIds,
         });
         setScenarios(res.scenarios);
         setScenariosSource(res.dataSource);
         setScenariosPending(Boolean(res.endpointPending));
+        if (res.dataSource !== 'backend') {
+          throw new Error(res.fallbackReason || 'Live scenario comparison failed.');
+        }
         return res;
       }),
-    [isDemoMode, runExclusive]
+    [applySimulationPayload, isDemoMode, runExclusive]
   );
 
   /** Handle cell click: selects cell, or stages pending firebreak candidate (no unconfirmed backend POST). */
