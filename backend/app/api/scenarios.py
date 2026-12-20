@@ -131,8 +131,8 @@ def _manual_dispatch(simulation_id, predictions, units, demands):
 @router.post("/compare")
 def compare_scenarios(request: ScenarioCompareRequest):
     try:
-        snapshot = simulation_manager.get_allocation_data(request.simulation_id)
         scenario_snapshot = simulation_manager.get_counterfactual_snapshot(request.simulation_id)
+        snapshot = scenario_snapshot["allocation"]
         units = [
             unit.model_dump()
             for unit in scenario_snapshot["units"]
