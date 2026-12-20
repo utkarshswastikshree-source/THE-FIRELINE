@@ -499,6 +499,19 @@ class SimulationManager:
         return self.get_units(simulation_id)
 
 
+    @_synchronized
+    def apply_reallocation(
+        self,
+        simulation_id: str,
+        assignments: List[AllocationAssignment]
+    ):
+        """Persist replacement assignments and count the event atomically."""
+        applied_units = self.apply_allocations(simulation_id, assignments)
+        if assignments:
+            self.record_successful_reallocation(simulation_id)
+        return applied_units
+
+
     # ----------------------------------
     # MARK UNIT FAILED
     # ----------------------------------
