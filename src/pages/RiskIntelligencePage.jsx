@@ -24,11 +24,24 @@ export function RiskIntelligencePage({ onNavigate }) {
   const refreshing = Boolean(actionLoading.predict);
   const unavailable = prediction?.dataSource === 'unavailable';
   const isDemo = !prediction || prediction.dataSource === 'demo';
-  const sectorRiskScore = prediction?.sector_risk_score;
-  const riskCategory = prediction?.risk_category;
-  const drivers = prediction?.drivers || [];
+  const backendSectors = prediction?.sector_summaries || [];
+  const backendDrivers = prediction?.environmental_drivers || [];
+  const backendPredictions = prediction?.predicted_cells || prediction?.predictions || [];
+  const sectorRiskScore = prediction?.sector_risk_score ??
+    (backendSectors.length
+      ? backendSectors.reduce((sum, sector) => sum + Number(sector.average_risk || 0), 0) / backendSectors.length
+      : undefined);
+  const riskCategory = prediction?.risk_category ??
+    (sectorRiskScore === undefined ? undefined
+      : sectorRiskScore >= 0.8 ? 'critical'
+        : sectorRiskScore >= 0.6 ? 'high'
+          : sectorRiskScore >= 0.35 ? 'medium' : 'low');
+  const drivers = prediction?.drivers || backendDrivers;
   const breakdown = prediction?.sector_breakdown || [];
   const signals = prediction?.adaptation_signals || [];
+  const highRiskCells = backendPredictions.filter(
+    (cell) => cell.risk_category === 'high' || cell.risk_category === 'critical'
+  ).length;
 
   return (
     <div className="space-y-4 max-w-[1600px] mx-auto">
@@ -67,8 +80,8 @@ export function RiskIntelligencePage({ onNavigate }) {
         />
         <MetricCard
           label="High-Risk Cells"
-          value={statistics.high_risk_cells}
-          unit={`(${statistics.high_risk_area_ha} ha)`}
+          value={prediction?.dataSource === 'backend' ? highRiskCells : statistics.high_risk_cells}
+          unit={`(${prediction?.dataSource === 'backend' ? highRiskCells : statistics.high_risk_area_ha} ha)`}
           meta={`From shared simulation step ${simState?.current_step ?? 0}`}
           icon={ShieldAlert}
           tone="orange"
@@ -119,40 +132,51 @@ export function RiskIntelligencePage({ onNavigate }) {
             ) : (
               <div className="space-y-3">
                 {drivers.map((driver) => {
-                  const score = driver.score > 1 ? driver.score / 100 : driver.score;
-                  const pct = Math.round(score * 100);
+                  const backendDriver = prediction?.dataSource === 'backend';
+                  const rawValue = backendDriver ? driver.current_value : driver.value;
+                  const score = backendDriver
+                    ? (driver.factor === 'wind_direction' ? null
+                      : driver.factor === 'temperature' ? Math.max(0, Math.min(1, Number(rawValue) / 50))
+                        : driver.factor === 'wind_speed' ? Math.max(0, Math.min(1, Number(rawValue) / 30))
+                          : driver.factor === 'humidity' ? 1 - Math.max(0, Math.min(1, Number(rawValue) / 100))
+                            : driver.factor === 'precipitation' ? Math.max(0, Math.min(1, Number(rawValue) / 20))
+                              : Math.max(0, Math.min(1, Number(rawValue)))
+                    )
+                    : (driver.score > 1 ? driver.score / 100 : driver.score);
+                  const pct = score === null ? 0 : Math.round(score * 100);
+                  const label = backendDriver
+                    ? driver.factor.replaceAll('_', ' ')
+                    : driver.label;
+                  const trend = backendDriver ? driver.impact.replaceAll('_', ' ') : driver.trend;
                   return (
-                    <div key={driver.id} className="space-y-1.5">
+                    <div key={driver.factor || driver.id} className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-200 font-medium">{driver.label}</span>
+                        <span className="text-slate-200 font-medium capitalize">{label}</span>
                         <div className="flex items-center gap-2 font-mono">
                           <span className="text-slate-300 tabular-nums">
-                            {driver.value} ({score.toFixed(2)})
+                            {rawValue} {backendDriver ? driver.unit : ''}{score === null ? '' : ` (${score.toFixed(2)})`}
                           </span>
                           <StatusBadge
-                            label={driver.trend}
-                            variant={
-                              driver.trend === 'rising'
-                                ? 'fire'
-                                : driver.trend === 'falling'
-                                  ? 'warning'
-                                  : 'neutral'
-                            }
+                            label={trend}
+                            variant={backendDriver
+                              ? driver.impact === 'increases_risk' ? 'fire'
+                                : driver.impact === 'decreases_risk' ? 'warning' : 'neutral'
+                              : driver.trend === 'rising' ? 'fire'
+                                : driver.trend === 'falling' ? 'warning' : 'neutral'}
                           />
                         </div>
                       </div>
-                      <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            score >= 0.8
-                              ? 'bg-red-500'
-                              : score >= 0.6
-                                ? 'bg-orange-500'
-                                : 'bg-amber-400'
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                      {score !== null && (
+                        <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              score >= 0.8 ? 'bg-red-500'
+                                : score >= 0.6 ? 'bg-orange-500' : 'bg-amber-400'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -204,7 +228,37 @@ export function RiskIntelligencePage({ onNavigate }) {
               </button>
             }
           >
-            {breakdown.length === 0 ? (
+            {prediction?.dataSource === 'backend' && backendSectors.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-800 text-[11px] uppercase tracking-[0.06em] text-slate-400">
+                      <th className="py-2.5 px-3 text-left">Sector</th>
+                      <th className="py-2.5 px-3 text-right">Average Risk</th>
+                      <th className="py-2.5 px-3 text-right">Maximum Risk</th>
+                      <th className="py-2.5 px-3 text-right">High-Risk Cells</th>
+                      <th className="py-2.5 px-3 text-right">Critical Cells</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70">
+                    {backendSectors.map((row) => {
+                      const score = Number(row.average_risk || 0);
+                      const cat = score >= 0.8 ? 'critical' : score >= 0.6 ? 'high' : score >= 0.35 ? 'medium' : 'low';
+                      const meta = RISK_CATEGORY_META[cat] || RISK_CATEGORY_META.low;
+                      return (
+                        <tr key={row.sector_id} className="hover:bg-slate-800/30">
+                          <td className="py-2.5 px-3 font-mono font-semibold text-slate-200">{row.sector_id}</td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-200">{score.toFixed(2)}</td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-300">{Number(row.maximum_risk || 0).toFixed(2)}</td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-300">{row.high_risk_cells}</td>
+                          <td className="py-2.5 px-3 text-right"><StatusBadge label={String(row.critical_cells)} variant={row.critical_cells > 0 ? 'fire' : 'neutral'} /></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : breakdown.length === 0 ? (
               <p className="text-xs text-slate-400">
                 Awaiting sector risk matrix from POST /api/v1/predictions.
               </p>
@@ -228,20 +282,12 @@ export function RiskIntelligencePage({ onNavigate }) {
                       const score = row.risk_score ?? 0;
                       return (
                         <tr key={row.sector} className="hover:bg-slate-800/30">
-                          <td className="py-2.5 px-3 font-mono font-semibold text-slate-200">
-                            {row.sector}
-                          </td>
+                          <td className="py-2.5 px-3 font-mono font-semibold text-slate-200">{row.sector}</td>
                           <td className="py-2.5 px-3 text-slate-200">{row.name}</td>
                           <td className="py-2.5 px-3 text-slate-400">{row.primary_fuel}</td>
-                          <td className="py-2.5 px-3 text-right font-mono text-slate-300 tabular-nums">
-                            {row.area_ha} ha
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-100 tabular-nums">
-                            {Number(score).toFixed(2)}
-                          </td>
-                          <td className="py-2.5 px-3 text-right">
-                            <StatusBadge label={meta.label} variant={meta.variant} />
-                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-300 tabular-nums">{row.area_ha} ha</td>
+                          <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-100 tabular-nums">{Number(score).toFixed(2)}</td>
+                          <td className="py-2.5 px-3 text-right"><StatusBadge label={meta.label} variant={meta.variant} /></td>
                         </tr>
                       );
                     })}
