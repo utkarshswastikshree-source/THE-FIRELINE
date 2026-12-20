@@ -269,14 +269,10 @@ def fail_simulation_unit(
                         reallocation_response = AllocationResponse.model_validate(
                             result
                         )
-                        simulation_manager.apply_allocations(
+                        simulation_manager.apply_reallocation(
                             simulation_id,
                             reallocation_response.assignments
                         )
-                        if reallocation_response.assignments:
-                            simulation_manager.record_successful_reallocation(
-                                simulation_id
-                            )
                         reallocation_message = (
                             "The failed unit's target was re-optimized using "
                             "remaining available units."
