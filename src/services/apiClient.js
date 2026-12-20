@@ -8,7 +8,7 @@
 
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
-.replace(/\/+$/, '');
+).replace(/\/+$/, '');
 
 export const API_TIMEOUT_MS = Number(import.meta.env.VITE_API_TIMEOUT_MS || 4000);
 export const FORCE_DEMO_MODE =
