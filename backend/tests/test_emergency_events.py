@@ -11,6 +11,7 @@ from app.models.prediction import PredictionRequest
 from app.models.environment import GridCell
 from app.models.simulation import WeatherConditions
 from app.simulation.state_manager import SimulationManager
+from app.prediction.risk_predictor import generate_adaptation_signals
 
 
 class EmergencyEventTests(unittest.TestCase):
@@ -112,6 +113,40 @@ class EmergencyEventTests(unittest.TestCase):
         result = self.call_event(EmergencyEventRequest(type="wind_surge"))
         self.assertEqual(result["simulation"].environment.wind_speed, 95)
 
+
+    def test_adaptation_signals_are_generated_from_weather_and_sector_risk(self):
+        signals = generate_adaptation_signals(
+            {"wind_speed": 28, "humidity": 22},
+            [
+                {"sector_id": "A1", "critical_cells": 3, "high_risk_cells": 8},
+                {"sector_id": "B2", "critical_cells": 0, "high_risk_cells": 5},
+            ],
+        )
+        signal_ids = {signal["id"] for signal in signals}
+        self.assertIn("high-wind-spread", signal_ids)
+        self.assertIn("low-humidity-fuel-drying", signal_ids)
+        self.assertIn("critical-sector-A1", signal_ids)
+        self.assertIn("elevated-sector-B2", signal_ids)
+        self.assertTrue(all(signal["severity"] in {"critical", "warning", "info"}
+                            for signal in signals))
+
+    def test_prediction_response_includes_adaptation_signals(self):
+        state = self.manager.get_simulation("event-test")
+        request = PredictionRequest(
+            simulation_id="event-test",
+            weather=state.environment.model_dump(),
+            cells=[{
+                "row": cell.row, "col": cell.col,
+                "vegetation_density": cell.vegetation_density,
+                "moisture": cell.moisture,
+                "fire_intensity": cell.fire_intensity,
+            } for cell in self.manager.grids["event-test"]],
+        )
+        with patch("app.api.predictions.simulation_manager", self.manager):
+            prediction = create_prediction(request)
+        self.assertGreater(len(prediction.adaptation_signals), 0)
+        self.assertTrue(all(signal.id and signal.title and signal.detail
+                            for signal in prediction.adaptation_signals))
 
     def test_event_prediction_allocation_workflow_rejects_stale_snapshot(self):
         self.call_event(EmergencyEventRequest(type="secondary_ignition", row=10, col=10))
