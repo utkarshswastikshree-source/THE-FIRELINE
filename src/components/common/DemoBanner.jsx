@@ -1,22 +1,30 @@
-import { Database } from 'lucide-react';
+import { Database, Radio } from 'lucide-react';
 
 /**
- * Explicit data provenance banner shown whenever demo fixtures are active.
+ * Explicit data provenance banner. Demo fixtures and live backend telemetry
+ * use distinct labels and visual treatments.
  */
-export function DemoBanner({ message, compact = false }) {
+export function DemoBanner({ message, compact = false, live = false }) {
+  const Icon = live ? Radio : Database;
+  const tone = live
+    ? 'border-emerald-800/60 bg-emerald-950/25 text-emerald-200'
+    : 'border-amber-800/60 bg-amber-950/35 text-amber-200';
+
   return (
     <div
-      className={`flex items-center gap-2.5 rounded-md border border-amber-800/60 bg-amber-950/35 text-amber-200 ${
+      className={`flex items-center gap-2.5 rounded-md border ${tone} ${
         compact ? 'px-2.5 py-1.5 text-[11px]' : 'px-3.5 py-2 text-xs'
       }`}
     >
-      <Database className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-      <span className="font-semibold uppercase tracking-[0.06em] text-amber-300 shrink-0">
-        Demo Data
+      <Icon className={`w-3.5 h-3.5 shrink-0 ${live ? 'text-emerald-400' : 'text-amber-400'}`} />
+      <span className={`font-semibold uppercase tracking-[0.06em] shrink-0 ${live ? 'text-emerald-300' : 'text-amber-300'}`}>
+        {live ? 'Live Telemetry' : 'Demo Data'}
       </span>
-      <span className="text-amber-100/80 min-w-0 truncate">
+      <span className={`min-w-0 truncate ${live ? 'text-emerald-100/80' : 'text-amber-100/80'}`}>
         {message ||
-          'Showing static pre-authored fixtures. Connect Python FastAPI backend (VITE_API_BASE_URL) for live simulation & AI outputs.'}
+          (live
+            ? 'Metrics are sourced from the connected backend; unsupported telemetry remains unavailable.'
+            : 'Showing static pre-authored fixtures. Connect Python FastAPI backend (VITE_API_BASE_URL) for live simulation & AI outputs.')}
       </span>
     </div>
   );
