@@ -60,6 +60,9 @@ class SimulationManager:
         self.reallocation_counts: Dict[str, int] = {}
         self.replanning_durations_ms: Dict[str, List[float]] = {}
 
+        # A resource-limit event is a one-time run-scoped capacity constraint.
+        self.resource_limit_active: Dict[str, bool] = {}
+
 
     # ----------------------------------
     # CREATE SIMULATION
@@ -146,6 +149,7 @@ class SimulationManager:
 
         self.reallocation_counts[simulation_id] = 0
         self.replanning_durations_ms[simulation_id] = []
+        self.resource_limit_active[simulation_id] = False
 
         return state
 
@@ -363,13 +367,24 @@ class SimulationManager:
         self.get_simulation(simulation_id)
         if not (0 < factor <= 1):
             raise ValueError("Resource limit factor must be in (0, 1]")
+        if self.resource_limit_active[simulation_id]:
+            return {
+                "affected_units": [],
+                "capacity_factor": factor,
+                "already_active": True,
+            }
         limited = []
         for unit in self.units[simulation_id].values():
             if unit.status == "failed":
                 continue
             unit.available_capacity = round(unit.available_capacity * factor, 6)
             limited.append(unit.unit_id)
-        return {"affected_units": limited, "capacity_factor": factor}
+        self.resource_limit_active[simulation_id] = True
+        return {
+            "affected_units": limited,
+            "capacity_factor": factor,
+            "already_active": False,
+        }
 
     def _invalidate_derived_snapshots(self, simulation_id: str):
         state = self.simulations[simulation_id]
@@ -736,6 +751,7 @@ class SimulationManager:
 
         self.reallocation_counts[simulation_id] = 0
         self.replanning_durations_ms[simulation_id] = []
+        self.resource_limit_active[simulation_id] = False
 
         # Clear all derived snapshots and their metadata after reset.
         self.predictions[simulation_id] = []
