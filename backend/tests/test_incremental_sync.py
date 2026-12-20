@@ -74,7 +74,7 @@ class IncrementalSyncTests(unittest.TestCase):
         self.assertIn("changed_cells", response["step"])
         self.assertEqual(
             response["step"]["changed_cells"],
-            response["step"]["changed_cells"],
+            response["simulation"].get("changed_cells", response["step"]["changed_cells"]),
         )
 
 
