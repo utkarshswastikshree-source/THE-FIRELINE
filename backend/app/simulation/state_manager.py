@@ -65,7 +65,7 @@ class SimulationManager:
     # CREATE SIMULATION
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def create_simulation(
         self,
         simulation_id: str,
@@ -140,7 +140,7 @@ class SimulationManager:
     # STORE / READ PREDICTION SNAPSHOTS
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def store_predictions(
         self,
         simulation_id: str,
@@ -169,7 +169,7 @@ class SimulationManager:
         self.prediction_grid_version[simulation_id] = snapshot_grid_version
         return self.get_predictions(simulation_id)
 
-    @synchronized
+    @_synchronized
     def get_predictions(self, simulation_id: str):
         self.get_simulation(simulation_id)
         return {
@@ -183,7 +183,7 @@ class SimulationManager:
     # STORE / READ RESOURCE-DEMAND SNAPSHOTS
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def store_resource_demands(
         self,
         simulation_id: str,
@@ -209,7 +209,7 @@ class SimulationManager:
         self.demand_grid_version[simulation_id] = snapshot_grid_version
         return self.get_resource_demands(simulation_id)
 
-    @synchronized
+    @_synchronized
     def get_resource_demands(self, simulation_id: str):
         self.get_simulation(simulation_id)
         return {
@@ -223,7 +223,7 @@ class SimulationManager:
     # CHECK ALLOCATION SNAPSHOT FRESHNESS
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def get_allocation_data(self, simulation_id: str):
         state = self.get_simulation(simulation_id)
         predictions = self.get_predictions(simulation_id)
@@ -253,7 +253,7 @@ class SimulationManager:
     # GET SIMULATION
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def get_simulation(self, simulation_id: str):
 
         if simulation_id not in self.simulations:
@@ -266,7 +266,7 @@ class SimulationManager:
     # UPDATE WEATHER
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def update_weather(self, simulation_id, weather):
 
         state = self.get_simulation(simulation_id)
@@ -297,7 +297,7 @@ class SimulationManager:
     # START SIMULATION
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def start_simulation(self, simulation_id):
 
         state = self.get_simulation(simulation_id)
@@ -314,7 +314,7 @@ class SimulationManager:
     # PAUSE SIMULATION
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def pause_simulation(self, simulation_id):
 
         state = self.get_simulation(simulation_id)
@@ -331,7 +331,7 @@ class SimulationManager:
     # RESUME SIMULATION
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def resume_simulation(self, simulation_id):
 
         state = self.get_simulation(simulation_id)
@@ -348,7 +348,7 @@ class SimulationManager:
     # REGISTER UNITS
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def register_units(
         self,
         simulation_id: str,
@@ -396,7 +396,7 @@ class SimulationManager:
     # GET ALL UNITS
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def get_units(self, simulation_id: str):
 
         self.get_simulation(simulation_id)
@@ -410,7 +410,7 @@ class SimulationManager:
     # GET ONE UNIT
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def get_unit(self, simulation_id: str, unit_id: str):
 
         self.get_simulation(simulation_id)
@@ -427,7 +427,7 @@ class SimulationManager:
     # APPLY ALLOCATION RESULTS
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def apply_allocations(
         self,
         simulation_id: str,
@@ -503,7 +503,7 @@ class SimulationManager:
     # MARK UNIT FAILED
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def mark_unit_failed(
         self,
         simulation_id: str,
@@ -528,7 +528,7 @@ class SimulationManager:
     # COMPLETE UNIT ASSIGNMENT
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def complete_unit_assignment(
         self,
         simulation_id: str,
@@ -570,7 +570,7 @@ class SimulationManager:
     # MARK RETURNING UNIT AVAILABLE
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def mark_unit_available(
         self,
         simulation_id: str,
@@ -593,7 +593,7 @@ class SimulationManager:
     # RESET SIMULATION
     # ----------------------------------
 
-    @synchronized
+    @_synchronized
     def reset_simulation(self, simulation_id):
 
         state = self.get_simulation(simulation_id)
