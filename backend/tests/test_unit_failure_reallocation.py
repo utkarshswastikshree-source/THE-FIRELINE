@@ -104,6 +104,7 @@ class UnitFailureReallocationTests(unittest.TestCase):
             {"row": 10, "col": 10},
         )
         self.assertEqual(manager.get_unit(simulation_id, "U2").status, "deployed")
+        self.assertEqual(manager.reallocation_counts[simulation_id], 1)
 
 
 if __name__ == "__main__":
