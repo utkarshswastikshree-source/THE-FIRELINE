@@ -1,5 +1,8 @@
 
 from copy import deepcopy
+from functools import wraps
+from math import isfinite
+from threading import RLock
 from typing import Dict, List, Optional
 
 from app.models.environment import GridCell
@@ -14,9 +17,20 @@ from app.models.agents import (
 )
 
 
+def _synchronized(method):
+    """Serialize state reads/writes so analytics can capture one consistent snapshot."""
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return wrapper
+
+
 class SimulationManager:
 
     def __init__(self):
+
+        self._lock = RLock()
 
         self.simulations: Dict[str, SimulationState] = {}
 
@@ -42,11 +56,16 @@ class SimulationManager:
         self.prediction_grid_version: Dict[str, Optional[int]] = {}
         self.demand_grid_version: Dict[str, Optional[int]] = {}
 
+        # Run-scoped optimization telemetry; M4 records measured durations.
+        self.reallocation_counts: Dict[str, int] = {}
+        self.replanning_durations_ms: Dict[str, List[float]] = {}
+
 
     # ----------------------------------
     # CREATE SIMULATION
     # ----------------------------------
 
+    @_synchronized
     def create_simulation(
         self,
         simulation_id: str,
@@ -72,11 +91,21 @@ class SimulationManager:
                 "Grid contains duplicate cell coordinates"
             )
 
+        initial_burning = any(cell.fire_state == "burning" for cell in grid)
+        initial_ignited = initial_burning or any(
+            cell.fire_state == "burned" for cell in grid
+        )
+        initial_burned_only = (
+            initial_ignited and not initial_burning
+        )
+
         state = SimulationState(
             simulation_id=simulation_id,
             status="created",
             total_steps=total_steps,
-            environment=deepcopy(weather)
+            environment=deepcopy(weather),
+            has_ignited=initial_ignited,
+            containment_time_minutes=0 if initial_burned_only else None
         )
 
         self.simulations[simulation_id] = state
@@ -101,6 +130,9 @@ class SimulationManager:
         self.prediction_grid_version[simulation_id] = None
         self.demand_grid_version[simulation_id] = None
 
+        self.reallocation_counts[simulation_id] = 0
+        self.replanning_durations_ms[simulation_id] = []
+
         return state
 
 
@@ -108,6 +140,7 @@ class SimulationManager:
     # STORE / READ PREDICTION SNAPSHOTS
     # ----------------------------------
 
+    @_synchronized
     def store_predictions(
         self,
         simulation_id: str,
@@ -136,6 +169,7 @@ class SimulationManager:
         self.prediction_grid_version[simulation_id] = snapshot_grid_version
         return self.get_predictions(simulation_id)
 
+    @_synchronized
     def get_predictions(self, simulation_id: str):
         self.get_simulation(simulation_id)
         return {
@@ -149,6 +183,7 @@ class SimulationManager:
     # STORE / READ RESOURCE-DEMAND SNAPSHOTS
     # ----------------------------------
 
+    @_synchronized
     def store_resource_demands(
         self,
         simulation_id: str,
@@ -174,6 +209,7 @@ class SimulationManager:
         self.demand_grid_version[simulation_id] = snapshot_grid_version
         return self.get_resource_demands(simulation_id)
 
+    @_synchronized
     def get_resource_demands(self, simulation_id: str):
         self.get_simulation(simulation_id)
         return {
@@ -187,6 +223,7 @@ class SimulationManager:
     # CHECK ALLOCATION SNAPSHOT FRESHNESS
     # ----------------------------------
 
+    @_synchronized
     def get_allocation_data(self, simulation_id: str):
         state = self.get_simulation(simulation_id)
         predictions = self.get_predictions(simulation_id)
@@ -216,6 +253,7 @@ class SimulationManager:
     # GET SIMULATION
     # ----------------------------------
 
+    @_synchronized
     def get_simulation(self, simulation_id: str):
 
         if simulation_id not in self.simulations:
@@ -228,6 +266,7 @@ class SimulationManager:
     # UPDATE WEATHER
     # ----------------------------------
 
+    @_synchronized
     def update_weather(self, simulation_id, weather):
 
         state = self.get_simulation(simulation_id)
@@ -258,6 +297,7 @@ class SimulationManager:
     # START SIMULATION
     # ----------------------------------
 
+    @_synchronized
     def start_simulation(self, simulation_id):
 
         state = self.get_simulation(simulation_id)
@@ -274,6 +314,7 @@ class SimulationManager:
     # PAUSE SIMULATION
     # ----------------------------------
 
+    @_synchronized
     def pause_simulation(self, simulation_id):
 
         state = self.get_simulation(simulation_id)
@@ -290,6 +331,7 @@ class SimulationManager:
     # RESUME SIMULATION
     # ----------------------------------
 
+    @_synchronized
     def resume_simulation(self, simulation_id):
 
         state = self.get_simulation(simulation_id)
@@ -306,6 +348,7 @@ class SimulationManager:
     # REGISTER UNITS
     # ----------------------------------
 
+    @_synchronized
     def register_units(
         self,
         simulation_id: str,
@@ -338,7 +381,8 @@ class SimulationManager:
                 **unit.model_dump(),
                 assigned_target=None,
                 reserved_capacity=0,
-                consumed_capacity=consumed
+                consumed_capacity=consumed,
+                run_consumed_capacity=0
             )
 
             registered[unit.unit_id] = persistent_unit
@@ -352,6 +396,7 @@ class SimulationManager:
     # GET ALL UNITS
     # ----------------------------------
 
+    @_synchronized
     def get_units(self, simulation_id: str):
 
         self.get_simulation(simulation_id)
@@ -365,6 +410,7 @@ class SimulationManager:
     # GET ONE UNIT
     # ----------------------------------
 
+    @_synchronized
     def get_unit(self, simulation_id: str, unit_id: str):
 
         self.get_simulation(simulation_id)
@@ -381,6 +427,7 @@ class SimulationManager:
     # APPLY ALLOCATION RESULTS
     # ----------------------------------
 
+    @_synchronized
     def apply_allocations(
         self,
         simulation_id: str,
@@ -452,10 +499,24 @@ class SimulationManager:
         return self.get_units(simulation_id)
 
 
+    @_synchronized
+    def apply_reallocation(
+        self,
+        simulation_id: str,
+        assignments: List[AllocationAssignment]
+    ):
+        """Persist replacement assignments and count the event atomically."""
+        applied_units = self.apply_allocations(simulation_id, assignments)
+        if assignments:
+            self.record_successful_reallocation(simulation_id)
+        return applied_units
+
+
     # ----------------------------------
     # MARK UNIT FAILED
     # ----------------------------------
 
+    @_synchronized
     def mark_unit_failed(
         self,
         simulation_id: str,
@@ -480,6 +541,7 @@ class SimulationManager:
     # COMPLETE UNIT ASSIGNMENT
     # ----------------------------------
 
+    @_synchronized
     def complete_unit_assignment(
         self,
         simulation_id: str,
@@ -502,6 +564,7 @@ class SimulationManager:
         # Release the full reservation.
         # Record only actual consumption.
         unit.consumed_capacity += consumed_capacity
+        unit.run_consumed_capacity += consumed_capacity
 
         unit.reserved_capacity = 0
 
@@ -520,6 +583,7 @@ class SimulationManager:
     # MARK RETURNING UNIT AVAILABLE
     # ----------------------------------
 
+    @_synchronized
     def mark_unit_available(
         self,
         simulation_id: str,
@@ -542,6 +606,7 @@ class SimulationManager:
     # RESET SIMULATION
     # ----------------------------------
 
+    @_synchronized
     def reset_simulation(self, simulation_id):
 
         state = self.get_simulation(simulation_id)
@@ -563,6 +628,26 @@ class SimulationManager:
         state.grid_version = 0
 
         state.statistics = type(state.statistics)()
+        initial_grid = self.initial_grids[simulation_id]
+        initial_burning = any(cell.fire_state == "burning" for cell in initial_grid)
+        state.has_ignited = initial_burning or any(
+            cell.fire_state == "burned" for cell in initial_grid
+        )
+        state.containment_time_minutes = (
+            0 if state.has_ignited and not initial_burning else None
+        )
+
+        # Reset run state but retain lifetime consumption and failed-unit history.
+        for unit in self.units[simulation_id].values():
+            unit.run_consumed_capacity = 0
+            unit.reserved_capacity = 0
+            unit.available_capacity = unit.capacity - unit.consumed_capacity
+            unit.assigned_target = None
+            if unit.status in ("deployed", "returning"):
+                unit.status = "available"
+
+        self.reallocation_counts[simulation_id] = 0
+        self.replanning_durations_ms[simulation_id] = []
 
         # Clear all derived snapshots and their metadata after reset.
         self.predictions[simulation_id] = []
@@ -578,6 +663,47 @@ class SimulationManager:
         # Resetting the grid does not silently erase unit history.
 
         return state
+
+
+    # ----------------------------------
+    # OPTIMIZATION TELEMETRY / ANALYTICS SNAPSHOT
+    # ----------------------------------
+
+    @_synchronized
+    def record_successful_reallocation(self, simulation_id: str):
+        """Count a replacement only after its assignment has been persisted."""
+        self.get_simulation(simulation_id)
+        self.reallocation_counts[simulation_id] += 1
+        return self.reallocation_counts[simulation_id]
+
+    @_synchronized
+    def record_replanning_duration(self, simulation_id: str, duration_ms: float):
+        """Store M4's time.perf_counter()-measured optimizer duration in milliseconds."""
+        self.get_simulation(simulation_id)
+        if (
+            isinstance(duration_ms, bool)
+            or not isinstance(duration_ms, (int, float))
+            or not isfinite(float(duration_ms))
+            or duration_ms < 0
+        ):
+            raise ValueError("Replanning duration must be a finite non-negative number")
+        self.replanning_durations_ms[simulation_id].append(round(float(duration_ms), 3))
+        return len(self.replanning_durations_ms[simulation_id])
+
+    @_synchronized
+    def get_analytics_snapshot(self, simulation_id: str):
+        """Return detached simulation, grid, unit and optimization data under one lock."""
+        state = self.get_simulation(simulation_id)
+        durations = list(self.replanning_durations_ms[simulation_id])
+        return {
+            "state": deepcopy(state),
+            "grid": deepcopy(self.grids[simulation_id]),
+            "units": deepcopy(list(self.units[simulation_id].values())),
+            "optimization": {
+                "reallocation_count": self.reallocation_counts[simulation_id],
+                "replanning_durations_ms": durations,
+            },
+        }
 
 
 simulation_manager = SimulationManager()

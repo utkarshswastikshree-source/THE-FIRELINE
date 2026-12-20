@@ -67,6 +67,10 @@ class SimulationState(BaseModel):
 
     elapsed_minutes: int = Field(default=0, ge=0)
 
+    # Run-scoped ignition and containment history.
+    has_ignited: bool = False
+    containment_time_minutes: Optional[int] = Field(default=None, ge=0)
+
     grid_version: int = Field(default=0, ge=0)
 
     grid_size: int = Field(default=64)

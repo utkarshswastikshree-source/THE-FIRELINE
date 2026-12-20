@@ -12,6 +12,8 @@ from app.models.simulation import (
 )
 from app.simulation.state_manager import simulation_manager
 from app.simulation.engine import simulation_engine
+from app.models.mission_analytics import MissionAnalyticsResponse
+from app.mission_analytics import build_mission_analytics
 
 
 router = APIRouter(
@@ -296,3 +298,20 @@ def get_simulation_resource_demands(simulation_id: str):
             status_code=404,
             detail="Simulation or resource-demand snapshot not found"
         )
+
+# M3: Read-only Mission Analytics v1 endpoint.
+@router.get(
+    "/{simulation_id}/analytics",
+    response_model=MissionAnalyticsResponse
+)
+def get_simulation_analytics(simulation_id: str) -> MissionAnalyticsResponse:
+    """Return observed simulation, fire, resource and optimization metrics."""
+    try:
+        snapshot = simulation_manager.get_analytics_snapshot(simulation_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+
+    return MissionAnalyticsResponse.model_validate(
+        build_mission_analytics(snapshot)
+    )
+
