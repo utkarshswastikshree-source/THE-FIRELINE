@@ -11,6 +11,7 @@ import { SIMULATION_STATUS, TIMESTEP_MINUTES } from '../constants/grid';
 import { API_BASE_URL, checkBackendHealth } from '../services/apiClient';
 import { environmentService } from '../services/environmentService';
 import { simulationService } from '../services/simulationService';
+import { emergencyEventService } from '../services/emergencyEventService';
 import { predictionService } from '../services/predictionService';
 import { agentService } from '../services/agentService';
 import { scenarioService } from '../services/scenarioService';
@@ -422,12 +423,69 @@ export function FirelineProvider({ children }) {
         if (!current) return null;
 
         if (current.dataSource === 'backend') {
-          setDisruptionNotice({
-            tone: 'warning',
-            message:
-              'Backend disruption/event API is not yet confirmed. Switch to Demo Mode to test interactive Wind Shift disruptions without modifying server state.',
-          });
-          return null;
+          try {
+            const applied = await emergencyEventService.apply({
+              simulationId: current.simulation_id,
+              type,
+              options,
+            });
+            const refreshed = await simulationService.getState({
+              useDemo: false,
+              simulationId: current.simulation_id,
+            });
+            applySimulationPayload(refreshed, { forceFullGrid: true });
+
+            const [unitSnapshot, predictionResult] = await Promise.all([
+              agentService.getAgents({
+                useDemo: false,
+                simulationId: current.simulation_id,
+              }),
+              predictionService.requestPrediction({
+                useDemo: false,
+                simulationId: current.simulation_id,
+                currentStep: refreshed.current_step,
+                horizonSteps: 2,
+                cells: refreshed.cells,
+                environment: refreshed.environment,
+              }),
+            ]);
+
+            if (unitSnapshot.dataSource === 'backend') {
+              setAgents(unitSnapshot.agents);
+              setAgentsSource('backend');
+            }
+            setPrediction(predictionResult);
+
+            let allocationMessage = 'Prediction refreshed; allocation requires a valid live prediction.';
+            if (predictionResult.available && predictionResult.dataSource === 'backend') {
+              const allocationResult = await agentService.allocateAgents({
+                useDemo: false,
+                simulationId: current.simulation_id,
+                prediction: predictionResult,
+                constraints: null,
+              });
+              if (allocationResult.success && allocationResult.agents) {
+                setAgents(allocationResult.agents);
+                setAgentsSource('backend');
+                allocationMessage = `Allocation updated: ${allocationResult.allocation?.summary?.deployed_units ?? 0} units deployed.`;
+              } else {
+                allocationMessage = allocationResult.reason || allocationMessage;
+              }
+            }
+
+            await refreshAnalytics(current.simulation_id);
+            setDisruptionNotice({
+              tone: 'warning',
+              message: `[LIVE] ${type.replaceAll('_', ' ')} applied. ${allocationMessage}`,
+            });
+            return applied.event;
+          } catch (eventError) {
+            setDisruptionNotice({
+              tone: 'fire',
+              message: eventError?.message || 'Live emergency event failed.',
+            });
+            return null;
+          }
         }
 
         const { state: next, event, error: eventErr } = applyDisruptionEvent(current, type, options);
