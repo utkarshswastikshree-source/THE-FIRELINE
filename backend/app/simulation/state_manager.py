@@ -269,6 +269,20 @@ class SimulationManager:
             "grid_version": predictions["grid_version"],
         }
 
+    @_synchronized
+    def get_counterfactual_snapshot(self, simulation_id: str):
+        """Return an immutable copy of the current scenario input snapshot."""
+        state = self.get_simulation(simulation_id)
+        return {
+            "grid": deepcopy(self.grids[simulation_id]),
+            "weather": deepcopy(state.environment).model_dump(),
+            "timestep_minutes": state.timestep_minutes,
+            "current_step": state.current_step,
+            "grid_version": state.grid_version,
+            "units": deepcopy(list(self.units[simulation_id].values())),
+        }
+
+
     # ----------------------------------
     # GET SIMULATION
     # ----------------------------------
