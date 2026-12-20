@@ -1,0 +1,62 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "THE FIRELINE Scenario Comparison Schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "simulation_id",
+    "scenarios"
+  ],
+  "properties": {
+    "simulation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scenarios": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scenario_id",
+          "scenario_type",
+          "burned_area_m2",
+          "containment_time_minutes",
+          "resources_used",
+          "travel_distance_m"
+        ],
+        "properties": {
+          "scenario_id": {
+            "type": "string"
+          },
+          "scenario_type": {
+            "type": "string",
+            "enum": [
+              "baseline",
+              "manual",
+              "optimised"
+            ]
+          },
+          "burned_area_m2": {
+            "type": "number",
+            "minimum": 0
+          },
+          "containment_time_minutes": {
+            "type": "number",
+            "minimum": 0
+          },
+          "resources_used": {
+            "type": "number",
+            "minimum": 0
+          },
+          "travel_distance_m": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

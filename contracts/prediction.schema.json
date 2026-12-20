@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "THE FIRELINE Prediction Schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "simulation_id",
+    "timestep",
+    "grid_version",
+    "predictions"
+  ],
+  "properties": {
+    "simulation_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "predictions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "row",
+          "col",
+          "risk_score",
+          "risk_category"
+        ],
+        "properties": {
+          "row": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "col": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "risk_score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "risk_category": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "predicted_fire_spread": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "timestep": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "grid_version": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

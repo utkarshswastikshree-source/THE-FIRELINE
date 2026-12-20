@@ -1,0 +1,33 @@
+
+{
+  "simulation_id": "sim_001",
+  "status": "running",
+  "current_step": 0,
+  "timestep_minutes": 10,
+  "elapsed_minutes": 0,
+  "grid": {
+    "rows": 64,
+    "cols": 64,
+    "cell_size_m": 100,
+    "cells": [
+      {
+        "row": 0,
+        "col": 0,
+        "elevation_m": 120,
+        "slope_degrees": 5,
+        "vegetation_density": 0.8,
+        "moisture": 0.3,
+        "fire_state": "unburned",
+        "fire_intensity": 0
+      }
+    ]
+  },
+  "statistics": {
+    "burning_cells": 0,
+    "burned_cells": 0,
+    "burned_area_m2": 0,
+    "active_fire_zones": 0,
+    "containment_percentage": 0
+  },
+  "units": []
+}

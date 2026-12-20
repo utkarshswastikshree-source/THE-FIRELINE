@@ -1,0 +1,30 @@
+
+{
+  "simulation_id": "sim_001",
+  "status": "running",
+  "current_step": 1,
+  "elapsed_minutes": 10,
+  "changed_cells": [
+    {
+      "row": 10,
+      "col": 12,
+      "fire_state": "burning",
+      "fire_intensity": 0.65,
+      "risk_score": 0.85
+    },
+    {
+      "row": 10,
+      "col": 13,
+      "fire_state": "burning",
+      "fire_intensity": 0.45,
+      "risk_score": 0.7
+    }
+  ],
+  "statistics": {
+    "burning_cells": 2,
+    "burned_cells": 0,
+    "burned_area_m2": 0,
+    "active_fire_zones": 1,
+    "containment_percentage": 0
+  }
+}

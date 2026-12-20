@@ -1,0 +1,86 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "THE FIRELINE Environment Schema",
+  "description": "Environmental grid data for wildfire simulation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rows", "cols", "cell_size_m", "cells"],
+  "properties": {
+    "rows": {
+      "type": "integer",
+      "const": 64
+    },
+    "cols": {
+      "type": "integer",
+      "const": 64
+    },
+    "cell_size_m": {
+      "type": "number",
+      "const": 100
+    },
+    "cells": {
+      "type": "array",
+      "minItems": 4096,
+      "maxItems": 4096,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "row",
+          "col",
+          "elevation_m",
+          "slope_degrees",
+          "vegetation_density",
+          "moisture",
+          "fire_state",
+          "fire_intensity"
+        ],
+        "properties": {
+          "row": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "col": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 63
+          },
+          "elevation_m": {
+            "type": "number"
+          },
+          "slope_degrees": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 90
+          },
+          "vegetation_density": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "moisture": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "fire_state": {
+            "type": "string",
+            "enum": [
+              "unburned",
+              "burning",
+              "burned",
+              "firebreak"
+            ]
+          },
+          "fire_intensity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    }
+  }
+}
