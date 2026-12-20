@@ -69,6 +69,15 @@ class EnvironmentalDriver(BaseModel):
     ]
 
 
+# Explainable, rule-based tactical adaptation signal.
+class AdaptationSignal(BaseModel):
+    id: str
+    title: str
+    severity: Literal["critical", "warning", "info"]
+    detail: str
+    time_label: str = "Current"
+
+
 # Prediction response
 class PredictionResponse(BaseModel):
 
@@ -83,6 +92,8 @@ class PredictionResponse(BaseModel):
     sector_summaries: List[SectorSummary]
 
     environmental_drivers: List[EnvironmentalDriver]
+
+    adaptation_signals: List[AdaptationSignal] = Field(default_factory=list)
 
     confidence: Optional[float] = Field(
         default=None,
