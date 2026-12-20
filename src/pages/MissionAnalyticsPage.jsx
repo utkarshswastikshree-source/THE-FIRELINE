@@ -104,9 +104,9 @@ export function MissionAnalyticsPage() {
       {isLive && (
         <Panel title="Metrics awaiting backend instrumentation" subtitle="These values are deliberately not estimated from incomplete data.">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs text-slate-300">
-            <div className="rounded border border-slate-800 p-3">Containment time<br /><span className="text-slate-500">Requires a validated containment criterion.</span></div>
+            <div className="rounded border border-slate-800 p-3">Containment percentage<br /><span className="text-slate-500">Requires an agreed formula; observed containment time is tracked separately above.</span></div>
             <div className="rounded border border-slate-800 p-3">Protected area<br /><span className="text-slate-500">Requires protected-zone geometry and fire outcome.</span></div>
-            <div className="rounded border border-slate-800 p-3">Resource consumption<br /><span className="text-slate-500">{analytics?.resources?.consumed_capacity == null ? 'Not measured by backend yet.' : `${analytics.resources.consumed_capacity} ${analytics.resources.capacity_unit || ''} consumed.`}</span></div>
+            <div className="rounded border border-slate-800 p-3">Resource consumption<br /><span className="text-slate-500">{analytics?.resources?.consumed_capacity == null ? 'No compatible current-run completion total is available yet.' : `${analytics.resources.consumed_capacity} ${analytics.resources.capacity_unit || ''} consumed.`}</span></div>
             <div className="rounded border border-slate-800 p-3">Travel distance<br /><span className="text-slate-500">{analytics?.movement?.cumulative_distance_m == null ? 'Actual movement telemetry pending.' : `${(analytics.movement.cumulative_distance_m / 1000).toFixed(2)} km actual travel.`}</span></div>
           </div>
         </Panel>
