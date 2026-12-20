@@ -77,6 +77,23 @@ class EmergencyEventTests(unittest.TestCase):
         self.assertEqual(unit.consumed_capacity, 0)
         self.assertEqual(result["event"]["capacity_factor"], 0.65)
 
+    def test_resource_limit_is_not_applied_twice_in_one_run(self):
+        self.call_event(EmergencyEventRequest(type="resource_limit"))
+        second = self.call_event(EmergencyEventRequest(type="resource_limit"))
+        unit = self.manager.get_unit("event-test", "ENG-1")
+        self.assertEqual(unit.available_capacity, 65)
+        self.assertTrue(second["event"]["already_active"])
+        self.assertEqual(second["event"]["affected_units"], [])
+
+    def test_reset_clears_resource_limit_for_next_run(self):
+        self.call_event(EmergencyEventRequest(type="resource_limit"))
+        self.manager.reset_simulation("event-test")
+        self.manager.start_simulation("event-test")
+        result = self.call_event(EmergencyEventRequest(type="resource_limit"))
+        unit = self.manager.get_unit("event-test", "ENG-1")
+        self.assertEqual(unit.available_capacity, 42.25)
+        self.assertFalse(result["event"]["already_active"])
+
     def test_unit_failure_marks_selected_unit_failed(self):
         result = self.call_event(EmergencyEventRequest(
             type="unit_failure", unit_id="ENG-1"
