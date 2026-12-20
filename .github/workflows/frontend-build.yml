@@ -9,6 +9,16 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/frontend-build.yml"
+  push:
+    branches:
+      - integration/mission-analytics-api
+    paths:
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/frontend-build.yml"
 
 permissions:
   contents: read
