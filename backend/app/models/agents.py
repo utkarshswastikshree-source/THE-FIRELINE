@@ -62,7 +62,10 @@ class SimulationUnit(AllocationUnit):
     assigned_target: Optional[AgentPosition] = None
 
     reserved_capacity: float = Field(default=0, ge=0)
+    # Lifetime consumption is retained across simulation resets.
     consumed_capacity: float = Field(default=0, ge=0)
+    # Consumption recorded during the current simulation run only.
+    run_consumed_capacity: float = Field(default=0, ge=0)
 
     @model_validator(mode="after")
     def check_resource_accounting(self):
@@ -71,6 +74,9 @@ class SimulationUnit(AllocationUnit):
             + self.reserved_capacity
             + self.consumed_capacity
         )
+
+        if self.run_consumed_capacity > self.consumed_capacity + 0.000001:
+            raise ValueError("Run consumption cannot exceed lifetime consumption")
 
         if total > self.capacity + 0.000001:
             raise ValueError(
